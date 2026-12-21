@@ -1,0 +1,36 @@
+{
+  "id": "sjtu.classroom",
+  "name": "课堂视频",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "icon": "assets/icon.svg",
+  "runtime": {
+    "location": "local",
+    "entry": "dist/server.cjs"
+  },
+  "contributes": {
+    "views": [
+      {
+        "id": "main",
+        "title": "课堂视频",
+        "entry": "dist/view/index.html"
+      }
+    ],
+    "primaryNavigation": {
+      "view": "main"
+    },
+    "skills": ["skills/classroom"],
+    "mcpServers": [
+      {
+        "id": "classroom",
+        "managed": true
+      }
+    ]
+  },
+  "permissions": [
+    "connections:sjtu.campus/classroom.read",
+    "connections:sjtu.campus/classroom.media",
+    "workspace.export",
+    "editor.openDocument"
+  ]
+}

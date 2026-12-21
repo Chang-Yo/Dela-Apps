@@ -1,0 +1,8 @@
+{
+  "plugins": ["react", "typescript"],
+  "rules": {
+    "react/rules-of-hooks": "error",
+    "react/set-state-in-effect": "error",
+    "react/refs": "error"
+  }
+}

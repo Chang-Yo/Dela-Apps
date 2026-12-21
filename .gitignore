@@ -1,0 +1,12 @@
+node_modules/
+dist/
+artifacts/
+.dela-dev/
+*.key
+*.pem
+.env*
+*.db*
+*.tsbuildinfo
+*.log
+.DS_Store
+.tools/
