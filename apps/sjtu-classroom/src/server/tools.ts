@@ -26,7 +26,7 @@ export function tools(api: ReturnType<typeof classroom>, context: AppContext) {
     'list_classroom_courses',
     {
       description:
-        'List or search the signed-in student’s current-term SJTU courses. Use the ID to query recordings.',
+        '查询本学期有课堂回放的课程。List or search the signed-in student’s current-term SJTU courses. Use the ID to query recordings.',
       inputSchema: { query: z.string().max(500).default(''), offset, limit },
       annotations: { readOnlyHint: true },
     },
@@ -46,7 +46,8 @@ export function tools(api: ReturnType<typeof classroom>, context: AppContext) {
   server.registerTool(
     'list_classroom_videos',
     {
-      description: 'List the recordings and lecture times of an SJTU course.',
+      description:
+        '列出课程的课堂视频、录播节次与上课时间。List the recordings and lecture times of an SJTU course.',
       inputSchema: { courseId: id, offset, limit },
       annotations: { readOnlyHint: true },
     },
@@ -57,7 +58,7 @@ export function tools(api: ReturnType<typeof classroom>, context: AppContext) {
     'read_classroom_transcript',
     {
       description:
-        'Read transcript passages overlapping a time range. Include courseId to get a playback link for citations. Defaults to five minutes. Keep the range when paging with nextOffset.',
+        '按时间段读取课堂回放的语音文稿与字幕，引用播放位置。Read transcript passages overlapping a time range. Include courseId to get a playback link for citations. Defaults to five minutes. Keep the range when paging with nextOffset.',
       inputSchema: {
         courseId: id.optional(),
         videoId: id,
@@ -99,7 +100,7 @@ export function tools(api: ReturnType<typeof classroom>, context: AppContext) {
     'download_classroom_transcripts',
     {
       description:
-        'Export full transcripts as text files in a user-selected local folder. Existing files are preserved.',
+        '批量下载课堂文稿或导出字幕。Export full transcripts as text files in a user-selected local folder. Existing files are preserved.',
       inputSchema: { courseId: id, videoIds: z.array(id).min(1).max(100) },
       annotations: { readOnlyHint: false, destructiveHint: false },
     },
