@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { serverContext, type Call } from '@dela/sdk';
+import { serverContext, type Call } from '@dela-agent/sdk';
 import { classroom } from '../api';
 
 const server: { replies: unknown[]; urls: string[] } = { replies: [], urls: [] };

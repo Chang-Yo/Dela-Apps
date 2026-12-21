@@ -1,7 +1,7 @@
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { serverContext, type Call } from '@dela/sdk';
+import { serverContext, type Call } from '@dela-agent/sdk';
 import { tools } from '../tools';
 import { classroom } from '../api';
 import { parseTranscript, formatTranscript } from '../transcript';

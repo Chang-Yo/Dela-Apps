@@ -14,19 +14,19 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { SegmentedControl } from '@dela-apps/ui/segmented-control';
-import { Slider } from '@dela-apps/ui/slider';
-import { Button } from '@dela-apps/ui/button';
+import { SegmentedControl } from '@dela-agent/ui/segmented-control';
+import { Slider } from '@dela-agent/ui/slider';
+import { Button } from '@dela-agent/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@dela-apps/ui/dropdown-menu';
-import { Popover, PopoverContent, PopoverTrigger } from '@dela-apps/ui/popover';
-import { PanelToggle } from '@dela-apps/ui/panel-toggle';
+} from '@dela-agent/ui/dropdown-menu';
+import { Popover, PopoverContent, PopoverTrigger } from '@dela-agent/ui/popover';
+import { PanelToggle } from '@dela-agent/ui/panel-toggle';
 import { errorMessage, preferences } from './bridge';
-import { showToast } from '@dela-apps/ui/toast';
+import { showToast } from '@dela-agent/ui/toast';
 import type { ClassroomVideo, VideoCourse } from '../contract';
 import { formatTime, lectureFileName, lectureMeta, lectureTitle } from './player-format';
 import {
@@ -38,8 +38,8 @@ import {
 import { SeekBar } from './SeekBar';
 import { useClassroom } from './store';
 import { classroomClient, useStreams } from './use-classroom';
-import { Spinner } from '@dela-apps/ui/spinner';
-import { InlineButton } from '@dela-apps/ui/inline-button';
+import { Spinner } from '@dela-agent/ui/spinner';
+import { InlineButton } from '@dela-agent/ui/inline-button';
 
 const RATE_OPTIONS = [0.75, 1, 1.25, 1.5, 2];
 const VOLUME_KEY = 'dela.classroom.volume';

@@ -1,7 +1,6 @@
 @import 'tailwindcss';
-@import '@dela-apps/ui/tokens.css';
-@import '@dela-apps/ui/base.css';
-@source '../../../../packages/ui/src';
+@import '@dela-agent/ui/tokens.css';
+@import '@dela-agent/ui/base.css';
 @source './';
 @layer base {
   html,

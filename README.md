@@ -1,19 +1,46 @@
 # Dela Apps
 
-面向 [Dela](https://github.com/Chang-Yo/Dela/pull/445) 的独立应用仓库。课堂视频（`sjtu.classroom`）要求支持 App API 1 和交大校园连接的 Dela v4 桌面版。旧版 Dela 无法安装这个包。
+[Dela v4.9](https://github.com/Chang-Yo/Dela/pull/445) 的独立应用。在桌面端按需安装。没有安装任何应用时，编辑器和 Agent 仍可独立工作。
 
-## 安装课堂视频
+## 安装
 
-1. 在 [Releases](https://github.com/Chang-Yo/Dela-Apps/releases) 下载 `.delaapp`，到 Dela 的「应用」中点「从本地安装」。
-2. 核对应用、版本、权限和发布密钥指纹。首次发布使用 `ec1f2d68236007ed3487d7f1747ea0eb25190e2ee48e5789b6e88932e9a6f077`。
-3. 在 Dela 中连接校园账号，在「课堂视频」查看课程、节次、文稿和下载。可在「自定义导航」中调整入口，也能从「应用」打开。
-4. 确认安装时默认允许本机 Agent 使用。通用会话按需搜索技能与工具，支持用“课堂回放”或“文稿”查找。只想看片时，在「应用」里关闭「允许 Agent 使用」。远程项目不接入本机校园账号。
+1. 在 [Releases](https://github.com/Chang-Yo/Dela-Apps/releases/latest) 下载所需的 `.delaapp`，或下载全部应用的压缩包并解压。需要包含 V4.9 应用接口的桌面版。
+2. 在 Dela「应用 → 从本地安装」中选中一个或多个文件。逐个核对权限和指纹。官方发布密钥指纹为 `ec1f2d68236007ed3487d7f1747ea0eb25190e2ee48e5789b6e88932e9a6f077`。
+3. 需要校园连接时，打开「校园登录」登录相应服务。每个模块保留一个当前账号。升级前保留旧版备份，新应用需要重新登录。主导航支持在「自定义导航」中调整。
 
-**只安装信任的来源。** 签名验证文件和发布密钥是否匹配。应用后端是以本机用户身份运行的 Node 程序，能读写本机文件并联网。宿主的开关只约束宿主提供的接口。课堂应用使用宿主发起校园请求和媒体播放，导出时由用户选择目标。允许 Agent 读取文稿后，工具返回的内容可能会发给当前模型服务。
+| 应用                            | 从哪里打开     | 需要的连接或操作                                                 |
+| ------------------------------- | -------------- | ---------------------------------------------------------------- |
+| [校园登录](apps/sjtu-campus)    | 应用           | 管理教务、研究生、课堂视频和云盘授权。与调用方须由同一发布者签名 |
+| [课表](apps/sjtu-timetable)     | 主导航         | 校园登录，按身份读取课表                                         |
+| [学业成绩](apps/sjtu-academics) | 本机 Agent     | 校园登录，仅提供 Skill 和 MCP                                    |
+| [课堂视频](apps/sjtu-classroom) | 主导航         | 校园登录，支持视频、文稿、引用和下载                             |
+| [Canvas](apps/sjtu-canvas)      | 主导航         | 单独登录，主动同步课程、文件和作业                               |
+| [邮箱](apps/sjtu-mail)          | 主导航         | 配置邮箱，查看或撰写邮件                                         |
+| [水源社区](apps/sjtu-shuiyuan)  | 主导航         | 在应用内登录                                                     |
+| [选课社区](apps/sjtu-jcourse)   | 应用，可固定   | 课程与评价，部分功能使用校园登录                                 |
+| [教务通知](apps/sjtu-jwc)       | 应用，可固定   | 阅读公开通知                                                     |
+| [交大云盘](apps/sjtu-pan)       | 应用、项目菜单 | 通过校园登录授权。自动同步默认关闭，上传前核对覆盖范围           |
 
-## 开发
+安装时默认允许本机 Agent 使用。通用会话只按需搜索技能和工具。工具返回的正文可能发送给当前模型服务。可以在「应用」中单独关闭 Agent 接入。远程项目不使用桌面的应用。
 
-使用 `.node-version` 和 `package.json` 指定的 Node、pnpm。在仓库根目录执行以下命令。
+**只安装信任的代码。** 签名可核对来源和内容。本地后端和 MCP 进程拥有当前用户的文件和网络权限。关闭宿主授权不能阻止这些进程直接读写文件。卸载会移除应用和授权，保留其本机数据。换人使用电脑前先退出登录并妥善处理下载和备份。
+
+## 自己开发
+
+使用 Node.js 24。独立项目只需要 npm，无需克隆 Dela。
+
+```sh
+npx @dela-agent/create-app@latest my-notes
+cd my-notes
+npm install
+npm run pack
+```
+
+在 `src/api.ts` 查看页面和后端的全部宿主 API。模板包含可编辑的速记页面、保存与读取操作、一个技能和可由 Agent 调用的 `read_note` 工具。将 `artifacts/` 下的包安装到桌面，保存一条速记，再让 Agent 读取。详见[应用开发说明](https://github.com/Chang-Yo/Dela/blob/v4/docs/apps.md)。
+
+## 维护本仓库
+
+按 `.node-version` 与 `package.json` 安装 Node.js 和 pnpm。SDK、UI 和验签宿主来自 npm。
 
 ```sh
 pnpm install --frozen-lockfile
@@ -21,13 +48,8 @@ pnpm check
 pnpm run pack
 ```
 
-产物在 `apps/sjtu-classroom/artifacts/`。首次打包会在 `~/.dela-dev/keys/` 创建本机私钥。私钥应独立保管，不能提交。自行构建的包使用自己的签名，不能直接覆盖其他人签名的同名应用。CI 仅检查打包，不持有发布密钥。
+`pnpm check` 执行格式、静态检查、类型检查、单元测试和构建，再用临时密钥签名、安装并离线列举 MCP 工具。`pnpm run pack` 用同一把本机开发密钥给所有包签名，产物在 `artifacts/`。请单独备份 `~/.dela-dev/keys/` 下的私钥。自行签名的包不能覆盖官方同名应用，也不能借用另一发布者的校园连接。
 
-调试已构建的应用可执行 `pnpm --filter @dela-apps/sjtu-classroom run dev --executable <Dela可执行文件>`。开发版 Electron 还要传入 `--app <已构建的Dela目录>`。开发配置位于应用目录的 `.dela-dev/profile`，需自行登录。测试使用虚构课程，无需真实校园账号。
+调试课堂视频可在构建后执行 `pnpm --filter @dela-apps/sjtu-classroom run dev --executable <Dela可执行文件>`。使用 Electron 源码调试时再传 `--app <已构建的桌面工程目录>`。请使用隔离的开发配置。
 
-- [应用清单](apps/sjtu-classroom/dela.app.json) 声明主导航、页面、Skill、MCP 和权限。
-- [后端](apps/sjtu-classroom/src/server) 让页面与 MCP 共用课程与文稿处理逻辑。[页面](apps/sjtu-classroom/src/view) 通过 SDK 请求数据。
-- [技能](apps/sjtu-classroom/skills/classroom/SKILL.md) 描述如何查课和引用时间点。入口只占用一个导航位置。
-- [界面组件](packages/ui) 随本仓库维护。[SDK](vendor) 是从 Dela 的 `packages/sdk` 打出的版本化开发包，含声明文件、运行时代码和 CLI。构建不依赖相邻的 Dela 源码目录。
-
-本仓库按 [GPL-3.0-or-later](LICENSE) 分发。其他组件的授权见 [LICENSES](LICENSES) 和应用包内的许可文件。
+应用源码使用 [GPL-3.0-or-later](LICENSE)。第三方依赖遵循各自许可证。

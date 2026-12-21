@@ -1,6 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import type { AppContext } from '@dela/sdk';
+import type { AppContext } from '@dela-agent/sdk';
 import { formatSegments, formatTranscript, safeFileName } from './transcript';
 import type { classroom } from './api';
 

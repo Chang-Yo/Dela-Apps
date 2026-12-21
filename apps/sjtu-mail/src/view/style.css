@@ -1,0 +1,19 @@
+@import 'tailwindcss';
+@import '@dela-agent/ui/tokens.css';
+@import '@dela-agent/ui/base.css';
+@source '../../node_modules/@dela-agent/ui/dist';
+@source './';
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+  }
+  body {
+    background: var(--surface);
+    color: var(--ink);
+  }
+}

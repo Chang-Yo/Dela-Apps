@@ -1,8 +1,8 @@
 import { createRoot } from 'react-dom/client';
 import { StrictMode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { ready } from '@dela/sdk/client';
-import { Toaster, showToast } from '@dela-apps/ui/toast';
+import { ready } from '@dela-agent/sdk/client';
+import { Toaster, showToast } from '@dela-agent/ui/toast';
 import { ClassroomView } from './ClassroomView';
 import { useClassroom } from './store';
 import { z } from 'zod';

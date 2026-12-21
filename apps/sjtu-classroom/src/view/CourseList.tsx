@@ -1,15 +1,15 @@
 import { errorMessage } from './bridge';
-import { Button } from '@dela-apps/ui/button';
-import { EmptyState } from '@dela-apps/ui/empty-state';
+import { Button } from '@dela-agent/ui/button';
+import { EmptyState } from '@dela-agent/ui/empty-state';
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@dela-apps/ui/select';
-import { Skeleton } from '@dela-apps/ui/skeleton';
-import { cn } from '@dela-apps/ui/lib/cn';
+} from '@dela-agent/ui/select';
+import { Skeleton } from '@dela-agent/ui/skeleton';
+import { cn } from '@dela-agent/ui/lib/cn';
 import type { ClassroomVideo, VideoCourse } from '../contract';
 import { lectureMeta, lectureTitle } from './player-format';
 import { useClassroom } from './store';

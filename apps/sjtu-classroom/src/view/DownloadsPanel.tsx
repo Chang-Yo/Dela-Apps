@@ -1,12 +1,12 @@
-import { ready } from '@dela/sdk/client';
+import { ready } from '@dela-agent/sdk/client';
 // 侧栏下载任务面板：环形进度 + 名称与字节摘要；进行中可取消、完成可打开位置。
 import { useState } from 'react';
 import { Check, Download, FolderOpen, X } from 'lucide-react';
-import { ProgressRing } from '@dela-apps/ui/progress-ring';
-import { Button } from '@dela-apps/ui/button';
-import { EmptyState } from '@dela-apps/ui/empty-state';
-import { Popover, PopoverContent, PopoverTrigger } from '@dela-apps/ui/popover';
-import { formatBytes } from '@dela-apps/ui/lib/format-bytes';
+import { ProgressRing } from '@dela-agent/ui/progress-ring';
+import { Button } from '@dela-agent/ui/button';
+import { EmptyState } from '@dela-agent/ui/empty-state';
+import { Popover, PopoverContent, PopoverTrigger } from '@dela-agent/ui/popover';
+import { formatBytes } from '@dela-agent/ui/lib/format-bytes';
 import type { VideoDownload } from '../contract';
 import { classroomClient, useDownloads } from './use-classroom';
 

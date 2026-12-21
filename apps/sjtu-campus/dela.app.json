@@ -1,0 +1,45 @@
+{
+  "id": "sjtu.campus",
+  "name": "校园登录",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "icon": "assets/icon.svg",
+  "runtime": {
+    "location": "local",
+    "entry": "dist/server.cjs"
+  },
+  "contributes": {
+    "connections": [
+      "classroom.read",
+      "classroom.media",
+      "teaching.read",
+      "graduate.read",
+      "pan.authorize"
+    ],
+    "views": [
+      {
+        "id": "main",
+        "title": "校园登录",
+        "entry": "dist/view/index.html"
+      }
+    ]
+  },
+  "permissions": [
+    "browser.session",
+    "media",
+    "connections.provide",
+    "connections:sjtu.canvas/classroom.ticket"
+  ],
+  "storageScope": "app",
+  "browserOrigins": [
+    "https://jaccount.sjtu.edu.cn",
+    "https://i.sjtu.edu.cn",
+    "https://v.sjtu.edu.cn",
+    "https://pan.sjtu.edu.cn",
+    "https://yjs.sjtu.edu.cn",
+    "https://oc.sjtu.edu.cn",
+    "https://id.sjtu.edu.cn",
+    "https://sso.sjtu.edu.cn",
+    "https://jwc.sjtu.edu.cn"
+  ]
+}

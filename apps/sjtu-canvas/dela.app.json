@@ -1,0 +1,61 @@
+{
+  "id": "sjtu.canvas",
+  "name": "Canvas",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "icon": "assets/icon.svg",
+  "runtime": {
+    "location": "local",
+    "entry": "dist/server.cjs"
+  },
+  "contributes": {
+    "views": [
+      {
+        "id": "main",
+        "title": "Canvas",
+        "entry": "dist/view/index.html"
+      }
+    ],
+    "primaryNavigation": {
+      "view": "main",
+      "defaultVisible": true
+    },
+    "skills": ["skills/canvas"],
+    "mcpServers": [
+      {
+        "id": "canvas",
+        "managed": true
+      }
+    ],
+    "notifications": {
+      "view": "main"
+    },
+    "library": {
+      "label": "Canvas 课程",
+      "references": true,
+      "linkOrigins": ["https://oc.sjtu.edu.cn"]
+    },
+    "tasks": {
+      "label": "Canvas 作业",
+      "openLabel": "在 Canvas 中打开"
+    },
+    "connections": ["classroom.ticket"],
+    "search": {
+      "view": "main",
+      "label": "课程资料",
+      "icon": "file"
+    }
+  },
+  "permissions": [
+    "secrets",
+    "workspace.export",
+    "editor.openDocument",
+    "workbench.openExternal",
+    "notifications",
+    "tasks",
+    "library",
+    "connections.provide",
+    "agent.files",
+    "search"
+  ]
+}

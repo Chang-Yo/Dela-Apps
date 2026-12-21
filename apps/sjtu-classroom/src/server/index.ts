@@ -1,5 +1,5 @@
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { startApp } from '@dela/sdk/runtime';
+import { startApp } from '@dela-agent/sdk/runtime';
 import { z } from 'zod';
 import { classroom } from './api';
 import { formatTranscript, safeFileName } from './transcript';

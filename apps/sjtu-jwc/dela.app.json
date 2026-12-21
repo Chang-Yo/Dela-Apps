@@ -1,0 +1,40 @@
+{
+  "id": "sjtu.jwc",
+  "name": "教务通知",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "icon": "assets/icon.svg",
+  "runtime": {
+    "location": "local",
+    "entry": "dist/server.cjs"
+  },
+  "contributes": {
+    "views": [
+      {
+        "id": "main",
+        "title": "教务通知",
+        "entry": "dist/view/index.html"
+      }
+    ],
+    "primaryNavigation": {
+      "view": "main",
+      "defaultVisible": false
+    },
+    "skills": ["skills/jwc"],
+    "mcpServers": [
+      {
+        "id": "jwc",
+        "managed": true
+      }
+    ],
+    "notifications": {
+      "view": "main"
+    },
+    "search": {
+      "view": "main",
+      "label": "教务通知",
+      "icon": "message"
+    }
+  },
+  "permissions": ["workspace.export", "notifications", "media", "workbench.openExternal", "search"]
+}

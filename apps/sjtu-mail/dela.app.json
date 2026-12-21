@@ -1,0 +1,43 @@
+{
+  "id": "sjtu.mail",
+  "name": "邮箱",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "icon": "assets/icon.svg",
+  "runtime": {
+    "location": "local",
+    "entry": "dist/server.cjs"
+  },
+  "contributes": {
+    "views": [
+      {
+        "id": "main",
+        "title": "邮箱",
+        "entry": "dist/view/index.html"
+      }
+    ],
+    "primaryNavigation": {
+      "view": "main",
+      "defaultVisible": true
+    },
+    "search": { "view": "main", "label": "邮件", "icon": "mail" },
+    "skills": ["skills/mail"],
+    "mcpServers": [
+      {
+        "id": "mail",
+        "managed": true
+      }
+    ],
+    "notifications": {
+      "view": "main"
+    }
+  },
+  "permissions": [
+    "secrets",
+    "search",
+    "workspace.export",
+    "workbench.openExternal",
+    "notifications",
+    "agent.files"
+  ]
+}

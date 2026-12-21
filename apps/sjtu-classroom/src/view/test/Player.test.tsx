@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ClassroomVideo, VideoCourse } from '../../contract';
 
-vi.mock('@dela/sdk/client', () => ({
+vi.mock('@dela-agent/sdk/client', () => ({
   ready: Promise.resolve({
     backend: {
       call: async () => [

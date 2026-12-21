@@ -1,17 +1,17 @@
 {
   "name": "@dela-apps/sjtu-classroom",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "license": "GPL-3.0-or-later",
   "scripts": {
-    "build": "node build.ts && dela-app check",
+    "build": "dela-app build --license ../../LICENSE",
     "pack": "dela-app pack",
     "dev": "dela-app dev"
   },
   "dependencies": {
-    "@dela/sdk": "file:../../vendor/dela-sdk-4.6.0-dev.1.tgz",
-    "@dela-apps/ui": "workspace:*",
+    "@dela-agent/sdk": "4.9.0",
+    "@dela-agent/ui": "4.9.0",
     "@modelcontextprotocol/sdk": "1.32.3",
     "@tanstack/react-query": "5.108.7",
     "lucide-react": "1.90.0",

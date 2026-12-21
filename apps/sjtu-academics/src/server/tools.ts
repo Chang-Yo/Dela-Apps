@@ -1,0 +1,44 @@
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { z } from 'zod';
+
+export function tool<T extends z.ZodObject, R>(
+  description: string,
+  inputSchema: T,
+  run: (args: z.output<T>) => R,
+) {
+  return { description, inputSchema, execute: (input: unknown) => run(inputSchema.parse(input)) };
+}
+type Command = {
+  description: string;
+  inputSchema: z.ZodObject;
+  execute: (input: unknown) => unknown;
+};
+
+export function tools(version: string, commands: Record<string, Command>) {
+  const server = new McpServer({ name: 'sjtu.academics', version });
+  for (const [name, command] of Object.entries(commands)) {
+    const mutating = name === 'download_plan' || name === 'gpa';
+    server.registerTool(
+      'academics_' + name,
+      {
+        description: '交大学业 · ' + command.description,
+        inputSchema: command.inputSchema,
+        annotations: { readOnlyHint: !mutating, destructiveHint: false },
+      },
+      async (args) => {
+        const result = await command.execute(args);
+        const data =
+          result && typeof result === 'object' && !Array.isArray(result)
+            ? { ...result }
+            : Array.isArray(result)
+              ? { items: result }
+              : { result };
+        return {
+          content: [{ type: 'text' as const, text: JSON.stringify(data) }],
+          structuredContent: data,
+        };
+      },
+    );
+  }
+  return server;
+}

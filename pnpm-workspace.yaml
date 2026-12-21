@@ -1,6 +1,10 @@
 packages:
   - 'apps/*'
-  - 'packages/*'
 saveExact: true
 engineStrict: true
 strictPeerDependencies: true
+# pnpm 为本仓库实际使用且已核对校验值的新版本生成。版本更新时重新核对。
+minimumReleaseAgeExclude:
+  - '@dela-agent/app-host@4.9.0'
+  - '@dela-agent/sdk@4.9.0'
+  - '@dela-agent/ui@4.9.0'

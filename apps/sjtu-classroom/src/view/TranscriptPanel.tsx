@@ -1,18 +1,18 @@
-import { ready } from '@dela/sdk/client';
-import type { HostFile } from '@dela/sdk';
+import { ready } from '@dela-agent/sdk/client';
+import type { HostFile } from '@dela-agent/sdk';
 import { useState } from 'react';
 import { FileOutput, Play, RotateCcw } from 'lucide-react';
 import { errorMessage } from './bridge';
-import { showToast } from '@dela-apps/ui/toast';
+import { showToast } from '@dela-agent/ui/toast';
 import type { ClassroomVideo, VideoCourse } from '../contract';
-import { Button } from '@dela-apps/ui/button';
-import { EmptyState } from '@dela-apps/ui/empty-state';
-import { SearchInput } from '@dela-apps/ui/search-input';
-import { cn } from '@dela-apps/ui/lib/cn';
+import { Button } from '@dela-agent/ui/button';
+import { EmptyState } from '@dela-agent/ui/empty-state';
+import { SearchInput } from '@dela-agent/ui/search-input';
+import { cn } from '@dela-agent/ui/lib/cn';
 import { formatTime, lectureFileName, lectureTitle } from './player-format';
 import { useClassroom } from './store';
 import { classroomClient, useSelection, useTranscript } from './use-classroom';
-import { Spinner } from '@dela-apps/ui/spinner';
+import { Spinner } from '@dela-agent/ui/spinner';
 
 export function TranscriptPanel() {
   const { course, video } = useSelection();

@@ -1,5 +1,5 @@
-import { ready } from '@dela/sdk/client';
-import type { HostFile } from '@dela/sdk';
+import { ready } from '@dela-agent/sdk/client';
+import type { HostFile } from '@dela-agent/sdk';
 import type { ClassroomVideo, VideoCourse, VideoTranscript, VideoStream } from '../contract';
 
 export const errorMessage = (error: unknown) =>

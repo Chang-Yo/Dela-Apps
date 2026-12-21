@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { AppContext } from '@dela/sdk';
+import type { AppContext } from '@dela-agent/sdk';
 import type { ClassroomVideo, VideoCourse, VideoStream } from '../contract';
 import { parseTranscript } from './transcript';
 

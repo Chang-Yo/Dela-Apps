@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { classroomClient, errorMessage } from './bridge';
-import { showToast } from '@dela-apps/ui/toast';
+import { showToast } from '@dela-agent/ui/toast';
 import { useClassroom, useClassroomPreferences } from './store';
 
 export { classroomClient };

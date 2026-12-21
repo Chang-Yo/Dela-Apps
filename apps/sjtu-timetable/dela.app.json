@@ -1,0 +1,36 @@
+{
+  "id": "sjtu.timetable",
+  "name": "课表",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "icon": "assets/icon.svg",
+  "runtime": {
+    "location": "local",
+    "entry": "dist/server.cjs"
+  },
+  "contributes": {
+    "views": [
+      {
+        "id": "main",
+        "title": "课表",
+        "entry": "dist/view/index.html"
+      }
+    ],
+    "primaryNavigation": {
+      "view": "main",
+      "defaultVisible": true
+    },
+    "skills": ["skills/timetable"],
+    "mcpServers": [
+      {
+        "id": "timetable",
+        "managed": true
+      }
+    ]
+  },
+  "permissions": [
+    "workspace.export",
+    "connections:sjtu.campus/teaching.read",
+    "connections:sjtu.campus/graduate.read"
+  ]
+}

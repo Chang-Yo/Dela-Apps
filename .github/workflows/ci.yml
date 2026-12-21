@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  classroom:
+  applications:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -25,4 +25,3 @@ jobs:
           cache: true
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
-      - run: pnpm run pack

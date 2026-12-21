@@ -1,0 +1,33 @@
+{
+  "id": "sjtu.jcourse",
+  "name": "选课社区",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "icon": "assets/icon.svg",
+  "runtime": {
+    "location": "local",
+    "entry": "dist/server.cjs"
+  },
+  "contributes": {
+    "views": [
+      {
+        "id": "main",
+        "title": "选课社区",
+        "entry": "dist/view/index.html"
+      }
+    ],
+    "primaryNavigation": {
+      "view": "main",
+      "defaultVisible": false
+    },
+    "skills": ["skills/jcourse"],
+    "mcpServers": [
+      {
+        "id": "jcourse",
+        "managed": true
+      }
+    ]
+  },
+  "permissions": ["connections:sjtu.campus/teaching.read", "secrets", "workbench.openExternal"],
+  "storageScope": "app"
+}

@@ -1,20 +1,20 @@
 import { lazy, Suspense, useState } from 'react';
 import { KeyRound, LogIn, MonitorPlay, RefreshCw } from 'lucide-react';
-import { Button } from '@dela-apps/ui/button';
-import { ConnectCard } from '@dela-apps/ui/connect-card';
-import { EmptyState } from '@dela-apps/ui/empty-state';
-import { PanelHeader } from '@dela-apps/ui/panel-header';
-import { PanelToggle } from '@dela-apps/ui/panel-toggle';
-import { Resizable, useResizableWidth } from '@dela-apps/ui/resizable';
-import { useViewportWidth } from '@dela-apps/ui/hooks/use-viewport-width';
-import { cn } from '@dela-apps/ui/lib/cn';
+import { Button } from '@dela-agent/ui/button';
+import { ConnectCard } from '@dela-agent/ui/connect-card';
+import { EmptyState } from '@dela-agent/ui/empty-state';
+import { PanelHeader } from '@dela-agent/ui/panel-header';
+import { PanelToggle } from '@dela-agent/ui/panel-toggle';
+import { Resizable, useResizableWidth } from '@dela-agent/ui/resizable';
+import { useViewportWidth } from '@dela-agent/ui/hooks/use-viewport-width';
+import { cn } from '@dela-agent/ui/lib/cn';
 import { CourseList, CoursePicker } from './CourseList';
 import { TranscriptPanel } from './TranscriptPanel';
-import { SegmentedControl } from '@dela-apps/ui/segmented-control';
+import { SegmentedControl } from '@dela-agent/ui/segmented-control';
 import { DownloadsPanel } from './DownloadsPanel';
 import { useClassroomPreferences } from './store';
 import { useConnect, useCourses, useSelection } from './use-classroom';
-import { Spinner } from '@dela-apps/ui/spinner';
+import { Spinner } from '@dela-agent/ui/spinner';
 
 const Player = lazy(async () => ({ default: (await import('./Player')).Player }));
 const SIDEBAR_MIN_WIDTH = 240;
@@ -82,12 +82,12 @@ export function ClassroomView() {
                 </span>
                 <div className="flex shrink-0 items-center gap-0.5">
                   <Button
-                    aria-label="重新登录交大视频"
+                    aria-label="检查连接并刷新课程"
                     className="hover:bg-hover-strong"
                     disabled={connect.isPending}
                     onClick={() => connect.mutate()}
                     size="icon-xs"
-                    title={connect.isPending ? '等待登录…' : '重新登录交大视频（更新会话）'}
+                    title={connect.isPending ? '正在检查连接…' : '检查连接并刷新课程'}
                     variant="ghost"
                   >
                     {connect.isPending ? <Spinner /> : <KeyRound className="size-4" />}
@@ -211,7 +211,7 @@ function ClassroomConnect({
       >
         <Button disabled={busy} onClick={onConnect}>
           {busy ? <Spinner /> : <LogIn className="size-4" />}
-          {connecting ? '等待登录…' : coursesLoading ? '正在获取视频列表…' : '登录'}
+          {connecting ? '正在检查连接…' : coursesLoading ? '正在获取视频列表…' : '登录'}
         </Button>
       </ConnectCard>
     </div>
