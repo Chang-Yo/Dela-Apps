@@ -1,8 +1,8 @@
 import type { PageContext } from '@dela-agent/sdk/client';
-import { Button } from '@dela-agent/ui/button';
-import { ConnectCard } from '@dela-agent/ui/connect-card';
-import { ConfirmDialog } from '@dela-agent/ui/dialog';
-import { Input } from '@dela-agent/ui/input';
+import { Button } from '@kynthos/ui/Button';
+import { ConnectCard } from '../../../../shared/ConnectCard';
+import { AlertDialog } from '@kynthos/ui/AlertDialog';
+import { Input } from '@kynthos/ui/Input';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, KeyRound } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -91,15 +91,15 @@ export function Key({
           断开连接
         </Button>
       )}
-      <ConfirmDialog
+      <AlertDialog
+        cancelLabel="取消"
         open={confirm}
         onOpenChange={setConfirm}
         title="断开选课社区连接？"
         description="将删除本机保存的社区 API Key。教务网的开课、大纲和进度查询仍可使用。"
-        confirmLabel="断开连接"
-        destructive
-        busy={pending}
-        onConfirm={() => void change(true)}
+        actionLabel="断开连接"
+        isActionLoading={pending}
+        onAction={() => void change(true)}
       />
     </div>
   );

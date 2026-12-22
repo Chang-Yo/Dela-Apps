@@ -1,6 +1,7 @@
+import { Card } from '@kynthos/ui/Card';
 import { MapPin } from 'lucide-react';
 import type { TimetableLesson } from '../contract';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@dela-agent/ui/tooltip';
+import { Tooltip } from '@kynthos/ui/Tooltip';
 import {
   blockHeights,
   eventStyle,
@@ -12,9 +13,8 @@ import {
   timelineStart,
   type DayColumnLayout,
 } from './timetable-format';
-import { calendarColorStyle, colorFor } from '@dela-agent/ui/lib/calendar-colors';
-import { addDays, dateKey, dayMilliseconds, startOfDay, weekDays } from '@dela-agent/ui/lib/dates';
-import { cn } from '@dela-agent/ui/lib/cn';
+import { lessonColor, addDays, dateKey, dayMilliseconds, startOfDay, weekDays } from './calendar';
+import { twMerge as cn } from 'tailwind-merge';
 
 export type CalendarItemDetail = { lesson: TimetableLesson; date: Date | null };
 
@@ -179,47 +179,42 @@ function LessonBlock({
   const showMeta = height >= blockHeights.twoRows;
   const showPeriods = height >= blockHeights.threeRows;
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <article
-          className="absolute z-10 cursor-pointer overflow-hidden rounded-card px-2 py-1.5 outline-none focus-visible:ring-3 focus-visible:ring-accent-tint"
-          onClick={open}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' || event.key === ' ') {
-              event.preventDefault();
-              open();
-            }
-          }}
-          role="button"
-          style={{
-            ...calendarColorStyle(colorFor(lesson.courseCode || lesson.courseName)),
-            ...eventStyle(start, end),
-            left: `calc(${layout.left}% + 0.125rem)`,
-            width: `calc(${layout.width}% - 0.25rem)`,
-          }}
-          tabIndex={0}
-        >
-          <strong className="block break-words text-xs font-semibold leading-tight">
-            {lesson.courseName}
-          </strong>
-          {showMeta && (
-            <span className="mt-0.5 block truncate text-xs leading-none opacity-75">
-              {[lesson.teacher, lesson.classroom].filter(Boolean).join(' · ') || '地点未定'}
-            </span>
-          )}
-          {showPeriods && (
-            <span className="block truncate text-xs leading-none opacity-75">
-              {lesson.periodsText}
-            </span>
-          )}
-        </article>
-      </TooltipTrigger>
-      <TooltipContent className="grid gap-0.5 px-3 py-2 text-left font-normal">
-        <strong className="font-semibold">{lesson.courseName}</strong>
-        {lesson.teacher ? <span>教师：{lesson.teacher}</span> : null}
-        <span>教室：{lesson.classroom || '地点未定'}</span>
-        <span>周次：{lesson.weeksText}</span>
-      </TooltipContent>
+    <Tooltip
+      content={
+        <span className="grid gap-0.5 px-3 py-2 text-left font-normal">
+          <strong className="font-semibold">{lesson.courseName}</strong>
+          {lesson.teacher ? <span>教师：{lesson.teacher}</span> : null}
+          <span>教室：{lesson.classroom || '地点未定'}</span>
+          <span>周次：{lesson.weeksText}</span>
+        </span>
+      }
+    >
+      <Card
+        variant="inset"
+        className="absolute z-10 overflow-hidden px-2 py-1.5"
+        label={`${lesson.courseName} ${lesson.periodsText}`}
+        onClick={open}
+        style={{
+          ...lessonColor(lesson.courseCode || lesson.courseName),
+          ...eventStyle(start, end),
+          left: `calc(${layout.left}% + 0.125rem)`,
+          width: `calc(${layout.width}% - 0.25rem)`,
+        }}
+      >
+        <strong className="block break-words text-xs font-semibold leading-tight">
+          {lesson.courseName}
+        </strong>
+        {showMeta && (
+          <span className="mt-0.5 block truncate text-xs leading-none opacity-75">
+            {[lesson.teacher, lesson.classroom].filter(Boolean).join(' · ') || '地点未定'}
+          </span>
+        )}
+        {showPeriods && (
+          <span className="block truncate text-xs leading-none opacity-75">
+            {lesson.periodsText}
+          </span>
+        )}
+      </Card>
     </Tooltip>
   );
 }
@@ -236,18 +231,13 @@ function MobileLesson({
   const start = periodBoundary(lesson.startPeriod, 'start');
   const open = () => onOpen({ lesson, date });
   return (
-    <article
-      className="grid cursor-pointer grid-cols-[3.375rem_1fr] overflow-hidden rounded-card p-3 outline-none focus-visible:ring-3 focus-visible:ring-accent-tint"
+    <Card
+      variant="inset"
+      padding={3}
+      contentClassName="grid grid-cols-[3.375rem_1fr]"
+      label={`${lesson.courseName} ${lesson.periodsText}`}
       onClick={open}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault();
-          open();
-        }
-      }}
-      role="button"
-      style={calendarColorStyle(colorFor(lesson.courseCode || lesson.courseName))}
-      tabIndex={0}
+      style={lessonColor(lesson.courseCode || lesson.courseName)}
     >
       <div className="border-r pr-3 text-xs tabular-nums opacity-75">
         <strong className="block font-semibold text-inherit">
@@ -265,6 +255,6 @@ function MobileLesson({
           {lesson.teacher ? <span>{lesson.teacher}</span> : null}
         </p>
       </div>
-    </article>
+    </Card>
   );
 }

@@ -11,22 +11,20 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ready } from '@dela-agent/sdk/client';
 import type { AppProject } from '@dela-agent/sdk';
-import { Badge } from '@dela-agent/ui/badge';
-import { Button } from '@dela-agent/ui/button';
-import { Card } from '@dela-agent/ui/card';
+import { Badge } from '@kynthos/ui/Badge';
+import { Button } from '@kynthos/ui/Button';
+import { Card } from '@kynthos/ui/Card';
 import {
   Dialog,
   DialogContent,
-  DialogClose,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@dela-agent/ui/dialog';
-import { InfoTip } from '@dela-agent/ui/info-tip';
-import { Switch } from '@dela-agent/ui/switch';
-import { Spinner } from '@dela-agent/ui/spinner';
-import { showToast } from '@dela-agent/ui/toast';
+} from '@kynthos/ui/Dialog';
+import { InfoTip } from '@kynthos/ui/InfoTip';
+import { Switch } from '@kynthos/ui/Switch';
+import { Spinner } from '@kynthos/ui/Spinner';
+import { showToast } from '../../../../shared/feedback';
 import { panExclusions, panSecretWarning, type PanState, type PanResult } from '../contract';
 
 function errorMessage(error: unknown) {
@@ -39,14 +37,14 @@ function call<T>(method: string, input?: unknown): Promise<T> {
 
 function operate(method: 'upload' | 'pull' | 'fetch' | 'cancel', id?: string) {
   void call(method, id).catch((error) =>
-    showToast({ title: '云盘操作失败', description: errorMessage(error), variant: 'error' }),
+    showToast({ title: '云盘操作失败', description: errorMessage(error), tone: 'danger' }),
   );
 }
 
 function ResultDialog({ result }: { result: PanResult }) {
   const dismiss = () =>
     void call('dismissResult').catch((error) => {
-      showToast({ title: '关闭提示失败', description: errorMessage(error), variant: 'error' });
+      showToast({ title: '关闭提示失败', description: errorMessage(error), tone: 'danger' });
     });
   const counts = [
     { label: '上传文件', count: result.uploaded },
@@ -61,7 +59,7 @@ function ResultDialog({ result }: { result: PanResult }) {
         if (!open) dismiss();
       }}
     >
-      <DialogContent size="lg" scroll>
+      <DialogContent closeLabel="关闭" className="max-w-2xl">
         <DialogHeader>
           <div className="flex min-w-0 items-center gap-2">
             {result.cancelled ? (
@@ -73,7 +71,6 @@ function ResultDialog({ result }: { result: PanResult }) {
             )}
             <DialogTitle>{result.cancelled ? '云盘任务已取消' : '云盘操作结果'}</DialogTitle>
           </div>
-          <DialogClose />
         </DialogHeader>
         {result.cancelled && <DialogDescription>已完成的文件操作已保留。</DialogDescription>}
         <Card asChild variant="inset" className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -111,11 +108,11 @@ function ResultDialog({ result }: { result: PanResult }) {
             )}
           </section>
         )}
-        <DialogFooter>
+        <footer className="mt-6 flex flex-wrap justify-end gap-2">
           <Button size="sm" onClick={dismiss}>
             完成
           </Button>
-        </DialogFooter>
+        </footer>
       </DialogContent>
     </Dialog>
   );
@@ -131,7 +128,7 @@ function PanStorage() {
     mutationFn: (value: boolean) => call<boolean>('setAutoPull', value),
     onSuccess: (next) => queryClient.setQueryData(['pan', 'autoPull'], next),
     onError: (error) =>
-      showToast({ title: '保存失败', description: errorMessage(error), variant: 'error' }),
+      showToast({ title: '保存失败', description: errorMessage(error), tone: 'danger' }),
   });
   return (
     <section className="flex items-start justify-between gap-6 border-b border-line py-5">
@@ -203,10 +200,15 @@ export function PanView({ projectId }: { projectId?: string }) {
             <Badge tone="neutral" size="2xs">
               {items.length}
             </Badge>
-            <InfoTip label="上传范围">
-              {panExclusions}
-              {panSecretWarning}
-            </InfoTip>
+            <InfoTip
+              label="上传范围"
+              content={
+                <>
+                  {panExclusions}
+                  {panSecretWarning}
+                </>
+              }
+            />
             <Button
               size="icon-sm"
               variant="ghost"

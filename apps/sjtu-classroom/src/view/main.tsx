@@ -2,10 +2,11 @@ import { createRoot } from 'react-dom/client';
 import { StrictMode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ready } from '@dela-agent/sdk/client';
-import { Toaster, showToast } from '@dela-agent/ui/toast';
+import { Toaster, showToast } from '../../../../shared/feedback';
 import { ClassroomView } from './ClassroomView';
 import { useClassroom } from './store';
 import { z } from 'zod';
+import { applyTheme } from '../../../../shared/theme';
 import './style.css';
 
 const client = new QueryClient({
@@ -23,10 +24,7 @@ void ready.then((api) => {
     useClassroom.getState().selectVideo(courseId, videoId);
     useClassroom.getState().seekTo(videoId, seconds);
   }
-  const media = matchMedia('(prefers-color-scheme: dark)');
-  const theme = () => document.documentElement.classList.toggle('dark', media.matches);
-  theme();
-  media.addEventListener('change', theme);
+  applyTheme();
   api.backend.subscribe('downloads', (data) =>
     client.setQueryData(['classroom', 'downloads'], data),
   );
@@ -35,7 +33,7 @@ void ready.then((api) => {
     if (result.state === 'cancelled') return;
     const ok = result.state === 'completed';
     showToast({
-      variant: ok ? 'success' : 'error',
+      tone: ok ? 'success' : 'danger',
       title: ok ? '下载完成' : '下载中断，请检查文件名和网络',
       description: result.name,
     });

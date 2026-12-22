@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { classroomClient, errorMessage } from './bridge';
-import { showToast } from '@dela-agent/ui/toast';
+import { showToast } from '../../../../shared/feedback';
 import { useClassroom, useClassroomPreferences } from './store';
 
 export { classroomClient };
@@ -17,7 +17,7 @@ export function useCourses() {
         return courses;
       } catch (error) {
         if (!errorMessage(error).includes('请登录交大视频'))
-          showToast({ variant: 'error', title: '课程加载失败', description: errorMessage(error) });
+          showToast({ tone: 'danger', title: '课程加载失败', description: errorMessage(error) });
         throw error;
       }
     },
@@ -76,6 +76,6 @@ export function useConnect() {
     // 不等重读：登录窗口关闭后按钮即从「等待登录」转为「正在获取视频列表」。
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: classroomKey }),
     onError: (error) =>
-      showToast({ variant: 'error', title: '登录未完成', description: errorMessage(error) }),
+      showToast({ tone: 'danger', title: '登录未完成', description: errorMessage(error) }),
   });
 }

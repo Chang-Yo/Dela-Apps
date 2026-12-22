@@ -47,6 +47,7 @@ function entries({ manifest, files }: AppPackage) {
   }
   assert.equal(c.views.length, id === 'sjtu.academics' ? 0 : 1, id + ' 页面数量不符');
   for (const { entry } of c.views) {
+    assert.ok(files.get('dist/kynthos-license.txt')?.length, id + ' 缺少 Kynthos 许可文件');
     const html = files.get(entry)!.toString('utf8');
     assert.match(html, /<script\b[^>]+\bsrc=/i, id + ' 页面缺少脚本');
     for (const ref of html.matchAll(/<(?:script|link)\b[^>]*?\b(?:src|href)=["']([^"']+)["']/gi)) {

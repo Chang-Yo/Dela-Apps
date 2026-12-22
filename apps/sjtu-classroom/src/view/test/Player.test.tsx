@@ -39,14 +39,25 @@ let root: Root;
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
   localStorage.clear();
   useClassroom.setState({ videoId: video.id, seekRequest: null, playbackTime: 0 });
   container = document.createElement('div');
+  document.body.append(container);
   root = createRoot(container);
 });
 
 afterEach(async () => {
   await act(async () => root.unmount());
+  container.remove();
+  Reflect.deleteProperty(document.documentElement, 'requestFullscreen');
   Reflect.deleteProperty(document, 'fullscreenElement');
   vi.unstubAllGlobals();
 });
@@ -79,26 +90,29 @@ it.each([
   ['menu', 'pointerdown'],
   ['dialog', 'click'],
 ])('keeps the %s in the fullscreen player until fullscreen ends', async (role, action) => {
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    },
-  );
   await renderPlayer();
   const player = container.firstElementChild!;
-  Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: player });
-  await act(async () => document.dispatchEvent(new Event('fullscreenchange')));
+  Object.defineProperty(document.documentElement, 'requestFullscreen', {
+    configurable: true,
+    value: async function (this: HTMLElement) {
+      Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: this });
+      document.dispatchEvent(new Event('fullscreenchange'));
+    },
+  });
+  await act(async () =>
+    player.querySelector<HTMLButtonElement>('button[aria-label="全屏"]')!.click(),
+  );
+  expect(document.fullscreenElement?.contains(player)).toBe(true);
+  expect(player.querySelector('button[aria-label="退出全屏"]')).not.toBeNull();
   const trigger = player.querySelector(`button[aria-haspopup="${role}"]`)!;
   await act(async () => trigger.dispatchEvent(new PointerEvent(action, { bubbles: true })));
   await settle();
-  expect(player.querySelector(`[role="${role}"]`)).not.toBeNull();
+  expect(document.fullscreenElement!.querySelector(`[role="${role}"]`)).not.toBeNull();
 
   Reflect.deleteProperty(document, 'fullscreenElement');
   await act(async () => document.dispatchEvent(new Event('fullscreenchange')));
   await settle();
+  expect(player.querySelector('button[aria-label="全屏"]')).not.toBeNull();
   expect(document.body.querySelector(`[role="${role}"]`)).not.toBeNull();
 });
 
@@ -128,4 +142,23 @@ it('saves the current second on pause and clears progress after the lecture ends
 
   await fire(element, 'ended');
   expect(readPlaybackProgress(video.id)).toBeNull();
+});
+
+it('keeps five-second keyboard seeks on the playback slider', async () => {
+  const video = await renderPlayer();
+  await fire(video, 'loadedmetadata');
+  const timeline = container.querySelector('[role="slider"][aria-label="播放进度"]')!;
+  async function seek(key: string) {
+    await act(async () =>
+      timeline.dispatchEvent(
+        new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+      ),
+    );
+  }
+  await seek('ArrowRight');
+  expect(video.currentTime).toBe(5);
+  await seek('ArrowLeft');
+  expect(video.currentTime).toBe(0);
+  await seek('End');
+  expect(video.currentTime).toBe(300);
 });

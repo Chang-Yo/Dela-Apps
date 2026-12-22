@@ -1,7 +1,6 @@
-// 播放进度条：缓冲层 + 已播层 + 拖拽预览与悬停时间气泡。
-// 拖拽期间只更新预览，松手才提交 seek，避免 timeupdate 与拖拽互相拉扯。
-import { useRef, useState } from 'react';
-import { cn } from '@dela-agent/ui/lib/cn';
+// Kynthos 负责进度滑动，播放器在拖动时只预览，松手才定位。
+import { Slider } from '@kynthos/ui/Slider';
+import { useRef, useState, type CSSProperties } from 'react';
 import { formatTime } from './player-format';
 
 interface SeekBarProps {
@@ -9,113 +8,67 @@ interface SeekBarProps {
   duration: number;
   bufferedEnd: number;
   onSeek: (time: number) => void;
-  onScrub?: (time: number | null) => void;
-  className?: string;
+  onScrub: (time: number | null) => void;
 }
 
-export function SeekBar({
-  currentTime,
-  duration,
-  bufferedEnd,
-  onSeek,
-  onScrub,
-  className,
-}: SeekBarProps) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [dragTime, setDragTime] = useState<number | null>(null);
-  const [hoverTime, setHoverTime] = useState<number | null>(null);
-  const display = dragTime ?? currentTime;
-  const ratio = duration > 0 ? Math.min(1, Math.max(0, display / duration)) : 0;
-  const bufferedRatio = duration > 0 ? Math.min(1, bufferedEnd / duration) : 0;
-  const bubble = dragTime ?? hoverTime;
-
-  const timeAt = (clientX: number): number => {
-    const rect = containerRef.current?.getBoundingClientRect();
-    if (!rect || rect.width === 0 || duration <= 0) return 0;
-    return Math.min(1, Math.max(0, (clientX - rect.left) / rect.width)) * duration;
-  };
-
+export function SeekBar({ currentTime, duration, bufferedEnd, onSeek, onScrub }: SeekBarProps) {
+  const dragging = useRef(false);
+  const [preview, setPreview] = useState<number | null>(null);
+  const buffered = duration > 0 ? Math.min(1, bufferedEnd / duration) : 0;
   const endDrag = () => {
-    setDragTime(null);
-    onScrub?.(null);
+    dragging.current = false;
+    onScrub(null);
+    setPreview(null);
   };
 
   return (
-    <div
-      aria-label="播放进度"
-      aria-valuemax={Math.round(duration)}
-      aria-valuemin={0}
-      aria-valuenow={Math.round(display)}
-      className={cn(
-        'group/seek relative flex h-4 cursor-pointer touch-none select-none items-center',
-        duration > 0 ? '' : 'pointer-events-none opacity-60',
-        className,
-      )}
-      onPointerCancel={endDrag}
-      onPointerDown={(event) => {
-        if (duration <= 0) return;
-        event.currentTarget.setPointerCapture(event.pointerId);
-        const time = timeAt(event.clientX);
-        setDragTime(time);
-        onScrub?.(time);
-      }}
-      onPointerLeave={() => setHoverTime(null)}
-      onPointerMove={(event) => {
-        const time = timeAt(event.clientX);
-        setHoverTime(time);
-        if (dragTime !== null) {
-          setDragTime(time);
-          onScrub?.(time);
-        }
-      }}
-      onPointerUp={(event) => {
-        if (dragTime === null) return;
-        const time = timeAt(event.clientX);
-        endDrag();
-        onSeek(time);
-      }}
-      onKeyDown={(event) => {
-        if (duration <= 0) return;
-        if (event.key === 'ArrowLeft') {
-          event.preventDefault();
-          onSeek(Math.max(0, currentTime - 5));
-        } else if (event.key === 'ArrowRight') {
-          event.preventDefault();
-          onSeek(Math.min(duration, currentTime + 5));
-        }
-      }}
-      ref={containerRef}
-      role="slider"
-      tabIndex={0}
-    >
-      <div className="relative h-1 w-full overflow-hidden rounded-full bg-line-strong">
-        <div
-          aria-hidden
-          className="absolute inset-y-0 left-0 rounded-full bg-ink/20"
-          style={{ width: `${bufferedRatio * 100}%` }}
-        />
-        <div
-          aria-hidden
-          className="absolute inset-y-0 left-0 rounded-full bg-ink"
-          style={{ width: `${ratio * 100}%` }}
-        />
-      </div>
-      <div
-        aria-hidden
-        className={cn(
-          'pointer-events-none absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-on-media shadow-thumb transition-transform duration-base',
-          dragTime !== null || hoverTime !== null ? 'scale-110' : 'scale-100',
-        )}
-        style={{ left: `${ratio * 100}%` }}
+    <div className="relative min-w-0 flex-1">
+      <Slider
+        aria-label="播放进度"
+        aria-valuetext={formatTime(currentTime)}
+        className="playback-progress"
+        style={{ '--buffered': `${buffered * 100}%` } as CSSProperties}
+        value={currentTime}
+        step={0.1}
+        max={duration || 1}
+        disabled={duration <= 0}
+        onPointerDown={() => {
+          dragging.current = duration > 0;
+        }}
+        onPointerMove={(event) => {
+          if (dragging.current || duration <= 0) return;
+          const { left, width } = event.currentTarget.getBoundingClientRect();
+          if (width > 0)
+            setPreview(Math.min(1, Math.max(0, (event.clientX - left) / width)) * duration);
+        }}
+        onPointerLeave={() => {
+          if (!dragging.current) setPreview(null);
+        }}
+        onLostPointerCapture={endDrag}
+        onPointerCancel={endDrag}
+        onPointerUp={endDrag}
+        onValueChange={(time) => {
+          if (!dragging.current) return;
+          setPreview(time);
+          onScrub(time);
+        }}
+        onValueCommit={onSeek}
+        onKeyDown={(event) => {
+          if (duration <= 0) return;
+          if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+            event.preventDefault();
+            const delta = event.key === 'ArrowLeft' ? -5 : 5;
+            onSeek(Math.max(0, Math.min(duration, currentTime + delta)));
+          }
+        }}
       />
-      {bubble !== null && (
+      {preview !== null && duration > 0 && (
         <div
-          className="pointer-events-none absolute -top-6 -translate-x-1/2 rounded-chip bg-(--tooltip-bg) px-1.5 py-0.5 text-xs tabular-nums text-(--tooltip-fg) shadow-overlay"
-          style={{
-            left: `${duration > 0 ? Math.min(1, Math.max(0, bubble / duration)) * 100 : 0}%`,
-          }}
+          aria-hidden
+          className="pointer-events-none absolute -top-6 -translate-x-1/2 rounded-chip bg-(--kynthos-tooltip-bg) px-1.5 py-0.5 text-xs tabular-nums text-(--kynthos-tooltip-fg) shadow-overlay"
+          style={{ left: `${(preview / duration) * 100}%` }}
         >
-          {formatTime(bubble)}
+          {formatTime(preview)}
         </div>
       )}
     </div>

@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import type { PageContext } from '@dela-agent/sdk/client';
-import { Button } from '@dela-agent/ui/button';
-import { EmptyState } from '@dela-agent/ui/empty-state';
-import { useViewportWidth } from '@dela-agent/ui/hooks/use-viewport-width';
-import { Input } from '@dela-agent/ui/input';
-import { cn } from '@dela-agent/ui/lib/cn';
-import { PanelHeader } from '@dela-agent/ui/panel-header';
-import { showToast } from '@dela-agent/ui/toast';
+import { Button } from '@kynthos/ui/Button';
+import { EmptyState } from '@kynthos/ui/EmptyState';
+import { useViewportWidth } from '../../../../shared/viewport';
+import { Breadcrumbs, BreadcrumbItem } from '@kynthos/ui/Breadcrumbs';
+import { Item } from '@kynthos/ui/Item';
+import { SearchInput } from '@kynthos/ui/SearchInput';
+import { twMerge as cn } from 'tailwind-merge';
+import { PanelHeader } from '@kynthos/ui/PanelHeader';
+import { showToast } from '../../../../shared/feedback';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   Archive,
@@ -24,7 +26,6 @@ import {
   MessageSquare,
   PanelLeft,
   RefreshCw,
-  Search,
   TriangleAlert,
 } from 'lucide-react';
 import { z } from 'zod';
@@ -108,7 +109,7 @@ function Workspace({ api, state }: { api: PageContext; state: CanvasState }) {
   const action = useMutation({
     mutationFn: ({ method, input }: { method: string; input?: unknown }) =>
       api.backend.call(method, input),
-    onError: (error) => showToast({ variant: 'error', title: error.message }),
+    onError: (error) => showToast({ tone: 'danger', title: error.message }),
   });
   const grouped = groupCanvasCoursesByTerm(state.courses);
   const currentId =
@@ -183,20 +184,13 @@ function Workspace({ api, state }: { api: PageContext; state: CanvasState }) {
               }}
             />
           </PanelHeader>
-          <div className="relative m-3">
-            <Search
-              aria-hidden
-              className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-ink-3"
-            />
-            <Input
-              type="search"
-              aria-label="查找课程"
-              placeholder="课程名称、课程号或学期"
-              className="ps-8"
-              value={courseSearch}
-              onChange={(event) => setCourseSearch(event.target.value)}
-            />
-          </div>
+          <SearchInput
+            className="m-3"
+            aria-label="查找课程"
+            placeholder="课程名称、课程号或学期"
+            value={courseSearch}
+            onChange={(event) => setCourseSearch(event.target.value)}
+          />
           {sync.data?.stage === 'running' && (
             <p className="truncate px-4 pb-2 text-xs text-ink-3" role="status">
               {sync.data.course
@@ -222,28 +216,24 @@ function Workspace({ api, state }: { api: PageContext; state: CanvasState }) {
                   <span className="pe-2">{courses.length}</span>
                 </summary>
                 {courses.map((c) => (
-                  <button
-                    type="button"
+                  <Item
                     key={c.id}
-                    aria-current={c.id === course?.id ? 'page' : undefined}
                     title={c.name}
+                    isSelected={c.id === course?.id}
                     onClick={() => choose(c)}
-                    className={cn(
-                      'flex w-full items-center gap-2 rounded-control px-2.5 py-2 text-start',
-                      c.id === course?.id
-                        ? 'bg-accent-tint text-accent-ink'
-                        : 'text-ink-2 hover:bg-hover hover:text-ink',
-                    )}
-                  >
-                    <BookOpen aria-hidden className="size-4 shrink-0" />
-                    <span className="min-w-0 flex-1 truncate">{c.name}</span>
-                    {!!c.error && !c.archived && (
-                      <TriangleAlert
-                        className="size-3.5 shrink-0 text-warning"
-                        aria-label="同步异常"
-                      />
-                    )}
-                  </button>
+                    label={
+                      <span className="flex items-center gap-2">
+                        <BookOpen aria-hidden className="size-4 shrink-0" />
+                        <span className="truncate">{c.name}</span>
+                        {!!c.error && !c.archived && (
+                          <TriangleAlert
+                            className="size-3.5 shrink-0 text-warning"
+                            aria-label="同步异常"
+                          />
+                        )}
+                      </span>
+                    }
+                  />
                 ))}
               </details>
             ))}
@@ -398,24 +388,18 @@ function Trail({
     path.unshift(entry);
   }
   return (
-    <nav aria-label="当前目录" className="mt-4 flex min-h-8 flex-wrap items-center gap-1 text-sm">
-      <button type="button" className="font-medium hover:text-accent-ink" onClick={() => choose()}>
-        课程资料
-      </button>
+    <Breadcrumbs
+      label="当前目录"
+      className="mt-4 min-h-8"
+      separator={<ChevronRight className="size-3" />}
+    >
+      <BreadcrumbItem onClick={() => choose()}>课程资料</BreadcrumbItem>
       {path.map((item) => (
-        <span key={item.id} className="flex min-w-0 max-w-full items-center gap-1">
-          <ChevronRight className="size-3 shrink-0 text-ink-3" aria-hidden />
-          <button
-            type="button"
-            title={item.name}
-            className="min-w-0 truncate text-ink-2 hover:text-accent-ink"
-            onClick={() => choose(item)}
-          >
-            {item.name}
-          </button>
-        </span>
+        <BreadcrumbItem key={item.id} className="max-w-full" onClick={() => choose(item)}>
+          <span title={item.name}>{item.name}</span>
+        </BreadcrumbItem>
       ))}
-    </nav>
+    </Breadcrumbs>
   );
 }
 
@@ -468,8 +452,7 @@ function Contents({
   return (
     <div className="mt-3">
       {!selected?.sourceId && (
-        <Input
-          type="search"
+        <SearchInput
           aria-label="在本课程中查找"
           placeholder="查找本课程的课件、作业或公告"
           className="mb-4 max-w-sm"
@@ -487,23 +470,25 @@ function Contents({
                 .filter(Boolean)
                 .join(' · ') || labels[item.kind];
           return (
-            <li key={item.id}>
-              <button
-                type="button"
-                className="flex w-full items-center gap-3 px-1 py-3 text-start hover:bg-hover sm:px-2"
-                onClick={() => choose(item)}
-              >
-                <Icon
-                  aria-hidden
-                  className={cn('size-4 shrink-0', folder ? 'text-accent-ink' : 'text-ink-3')}
-                />
-                <span className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:gap-4">
-                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{item.name}</span>
-                  <span className="text-xs text-ink-3">{metadata}</span>
+            <Item
+              as="li"
+              key={item.id}
+              density="spacious"
+              onClick={() => choose(item)}
+              label={
+                <span className="flex items-center gap-3">
+                  <Icon
+                    aria-hidden
+                    className={cn('size-4 shrink-0', folder ? 'text-accent-ink' : 'text-ink-3')}
+                  />
+                  <span className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:gap-4">
+                    <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{item.name}</span>
+                    <span className="text-xs text-ink-3">{metadata}</span>
+                  </span>
+                  <ChevronRight aria-hidden className="size-3.5 shrink-0 text-ink-3" />
                 </span>
-                <ChevronRight aria-hidden className="size-3.5 shrink-0 text-ink-3" />
-              </button>
-            </li>
+              }
+            />
           );
         })}
       </ul>

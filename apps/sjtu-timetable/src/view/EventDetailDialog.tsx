@@ -1,15 +1,8 @@
 import { CalendarRange, Clock, GraduationCap, MapPin, User } from 'lucide-react';
 import { formatMinuteOfDay, periodBoundary } from './timetable-format';
-import { colorFor } from '@dela-agent/ui/lib/calendar-colors';
-import { formatMonthDay, weekdayName } from '@dela-agent/ui/lib/dates';
+import { lessonColor, formatMonthDay, weekdayName } from './calendar';
 import type { CalendarItemDetail } from './WeekCalendar';
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  DialogDescription,
-  DialogClose,
-} from '@dela-agent/ui/dialog';
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@kynthos/ui/Dialog';
 
 export function EventDetailDialog({
   detail: { lesson, date },
@@ -18,7 +11,7 @@ export function EventDetailDialog({
   detail: CalendarItemDetail;
   onClose: () => void;
 }) {
-  const tone = colorFor(lesson.courseCode || lesson.courseName);
+  const tone = lessonColor(lesson.courseCode || lesson.courseName);
   const start = formatMinuteOfDay(periodBoundary(lesson.startPeriod, 'start'));
   const end = formatMinuteOfDay(periodBoundary(lesson.endPeriod, 'end'));
   const timeText = date
@@ -27,17 +20,16 @@ export function EventDetailDialog({
 
   return (
     <Dialog onOpenChange={(open) => !open && onClose()} open>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] w-100 max-w-[calc(100vw-2rem)] overflow-y-auto p-5">
+      <DialogContent closeLabel="关闭" className="max-w-100 p-5">
         <div className="flex items-start gap-2.5">
           <span
             aria-hidden="true"
             className="mt-1 size-2.5 shrink-0 rounded-full"
-            style={{ backgroundColor: `var(--cal-${tone}-bg)` }}
+            style={{ backgroundColor: tone.color }}
           />
           <DialogTitle className="min-w-0 flex-1 break-words leading-snug tracking-tight">
             {lesson.courseName}
           </DialogTitle>
-          <DialogClose />
         </div>
         {lesson.className || lesson.courseCode ? (
           <DialogDescription className="pl-5">

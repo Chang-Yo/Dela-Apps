@@ -1,15 +1,13 @@
 import type { PageContext } from '@dela-agent/sdk/client';
-import { Button } from '@dela-agent/ui/button';
-import { Checkbox } from '@dela-agent/ui/checkbox';
+import { Button } from '@kynthos/ui/Button';
+import { Checkbox } from '@kynthos/ui/Checkbox';
 import {
   Dialog,
   DialogHeader,
   DialogTitle,
   DialogDescription,
   DialogContent,
-  DialogFooter,
-  DialogClose,
-} from '@dela-agent/ui/dialog';
+} from '@kynthos/ui/Dialog';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { FolderDown } from 'lucide-react';
 import { useState } from 'react';
@@ -63,11 +61,9 @@ export function ExportDialog({
         <FolderDown /> {status?.stage === 'running' ? `${status.done}/${status.total}` : '批量导出'}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent size="md" scroll>
+        <DialogContent closeLabel="关闭" className="max-w-lg">
           <DialogHeader>
             <DialogTitle>批量导出课件</DialogTitle>
-
-            <DialogClose />
           </DialogHeader>
           <DialogDescription className="mb-3">
             只导出已同步课程中「文件」下的课件。保留原目录，遇到同名文件会自动改名。
@@ -128,14 +124,14 @@ export function ExportDialog({
               {save.error?.message || (status?.stage === 'error' ? status.message : '')}
             </p>
           )}
-          <DialogFooter>
+          <footer className="mt-6 flex flex-wrap justify-end gap-2">
             <Button variant="ghost" onClick={() => setOpen(false)}>
               关闭
             </Button>
             <Button disabled={busy || !selection.length} onClick={() => save.mutate()}>
               选择导出目录（{selection.length}）
             </Button>
-          </DialogFooter>
+          </footer>
         </DialogContent>
       </Dialog>
     </>

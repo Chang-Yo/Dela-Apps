@@ -8,6 +8,7 @@ interface ClassroomState {
   videoId: number | null;
   seekRequest: { videoId: number; seconds: number } | null;
   playbackTime: number;
+  compactListOpen: boolean;
   selectCourse: (courseId: number) => void;
   selectVideo: (courseId: number, videoId: number) => void;
   seekTo: (videoId: number, seconds: number) => void;
@@ -18,15 +19,16 @@ export const useClassroom = create<ClassroomState>((set, get) => ({
   videoId: null,
   seekRequest: null,
   playbackTime: 0,
+  compactListOpen: true,
   selectCourse: (courseId) => {
     if (get().courseId !== courseId)
       set({ courseId, videoId: null, seekRequest: null, playbackTime: 0 });
   },
   selectVideo: (courseId, videoId) =>
-    set({ courseId, videoId, seekRequest: null, playbackTime: 0 }),
+    set({ courseId, videoId, seekRequest: null, playbackTime: 0, compactListOpen: false }),
   seekTo: (videoId, seconds) => {
     if (get().videoId === videoId && Number.isFinite(seconds) && seconds >= 0)
-      set({ seekRequest: { videoId, seconds } });
+      set({ seekRequest: { videoId, seconds }, compactListOpen: false });
   },
 }));
 

@@ -49,11 +49,11 @@ export function TextEditor({
         EditorView.contentAttributes.of({ 'aria-label': ariaLabel }),
         placeholder(placeholderText),
         EditorView.theme({
-          '&': { height: '100%', color: 'var(--ink)', fontSize: '0.875rem' },
+          '&': { height: '100%', color: 'var(--kynthos-ink)', fontSize: '0.875rem' },
           '&.cm-focused': { outline: 'none' },
           '.cm-scroller': { fontFamily: 'inherit', lineHeight: '1.65', overflow: 'auto' },
-          '.cm-content': { padding: '0.625rem 0.75rem', caretColor: 'var(--ink)' },
-          '.cm-placeholder': { color: 'var(--ink-3)' },
+          '.cm-content': { padding: '0.625rem 0.75rem', caretColor: 'var(--kynthos-ink)' },
+          '.cm-placeholder': { color: 'var(--kynthos-ink-3)' },
         }),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) changed(update.state.doc.toString());

@@ -1,21 +1,5 @@
-@import 'tailwindcss';
-@import '@dela-agent/ui/tokens.css';
-@import '@dela-agent/ui/base.css';
+@import '../../../../shared/theme.css';
 @source './';
-@layer base {
-  html,
-  body,
-  #root {
-    height: 100%;
-    min-width: 0;
-    margin: 0;
-    overflow: hidden;
-  }
-  body {
-    background: var(--surface);
-    color: var(--ink);
-  }
-}
 
 .jwc-content {
   line-height: 1.9;
@@ -50,7 +34,7 @@
     font-weight: 600;
   }
   a[href] {
-    color: var(--accent-ink);
+    color: var(--kynthos-accent-ink);
     text-decoration: underline;
     text-underline-offset: 0.18em;
   }
@@ -62,17 +46,17 @@
   }
   td,
   th {
-    border: 1px solid var(--line-strong);
+    border: 1px solid var(--kynthos-line-strong);
     padding: 0.4em 0.7em;
     vertical-align: top;
   }
   th {
-    background: var(--inset);
+    background: var(--kynthos-inset);
   }
   blockquote {
-    border-left: 2px solid var(--line-strong);
+    border-left: 2px solid var(--kynthos-line-strong);
     padding-left: 1em;
-    color: var(--ink-2);
+    color: var(--kynthos-ink-2);
   }
   pre {
     white-space: pre-wrap;

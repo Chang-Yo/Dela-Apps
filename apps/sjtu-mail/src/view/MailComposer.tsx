@@ -1,3 +1,4 @@
+import { Input } from '@kynthos/ui/Input';
 import { Bold, ImagePlus, Italic, Link, Paperclip, Send, Save, X } from 'lucide-react';
 import { registerComposeClose } from './compose-close';
 import {
@@ -12,15 +13,15 @@ import {
 } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { type MailComposeFile, type PreparedEmail } from '../contract';
-import { Button } from '@dela-agent/ui/button';
-import { PanelHeader } from '@dela-agent/ui/panel-header';
-import { cn } from '@dela-agent/ui/lib/cn';
+import { Button } from '@kynthos/ui/Button';
+import { PanelHeader } from '@kynthos/ui/PanelHeader';
+import { twMerge as cn } from 'tailwind-merge';
 import { formatSize } from './mail-format';
-import { showToast } from '@dela-agent/ui/toast';
+import { showToast } from '../../../../shared/feedback';
 import { errorMessage } from './use-mail';
 import { draftsKey, mailClient } from './use-mail';
-import { ErrorText } from '@dela-agent/ui/error-text';
-import { Spinner } from '@dela-agent/ui/spinner';
+import { ErrorText } from '@kynthos/ui/ErrorText';
+import { Spinner } from '@kynthos/ui/Spinner';
 
 /** 邮箱页据此决定再点「写邮件」是否收起撰写面板。 */
 export type MailComposerHandle = { dirty: boolean };
@@ -243,7 +244,7 @@ export function MailComposer({ ref, accountAddress, onClose, onSent, draft, clas
       setSavedContent(next);
       setError(null);
       void queryClient.invalidateQueries({ queryKey: draftsKey });
-      if (manual) showToast({ variant: 'success', title: '草稿已保存' });
+      if (manual) showToast({ tone: 'success', title: '草稿已保存' });
       return true;
     } catch (reason) {
       setError(`保存草稿失败，离开前请重试。${errorMessage(reason)}`);
@@ -375,7 +376,7 @@ export function MailComposer({ ref, accountAddress, onClose, onSent, draft, clas
     try {
       picked = await mailClient.pickComposeFiles(kind, files, provided);
     } catch (reason) {
-      showToast({ variant: 'error', title: '选择附件失败', description: errorMessage(reason) });
+      showToast({ tone: 'danger', title: '选择附件失败', description: errorMessage(reason) });
       return;
     } finally {
       setUploading(false);
@@ -553,11 +554,7 @@ export function MailComposer({ ref, accountAddress, onClose, onSent, draft, clas
           type="button"
           onClick={() => void submit()}
         >
-          {sending ? (
-            <Spinner size="sm" strokeWidth={1.8} />
-          ) : (
-            <Send className="size-3.5" strokeWidth={1.8} />
-          )}
+          {sending ? <Spinner size="sm" /> : <Send className="size-3.5" strokeWidth={1.8} />}
           {sending ? '正在发送' : '发送邮件'}
         </Button>
       </PanelHeader>
@@ -570,9 +567,10 @@ export function MailComposer({ ref, accountAddress, onClose, onSent, draft, clas
       >
         <label className="flex min-h-10 items-center border-b border-line transition-colors focus-within:border-line-strong">
           <span className="w-16 shrink-0 text-xs text-ink-3">收件人</span>
-          <input
+          <Input
+            variant="ghost"
             autoFocus
-            className="min-w-0 flex-1 bg-transparent py-2 text-sm outline-none placeholder:text-ink-3"
+            className="flex-1 px-1"
             readOnly={sending}
             onChange={(event) => {
               setTo(event.target.value);
@@ -585,8 +583,9 @@ export function MailComposer({ ref, accountAddress, onClose, onSent, draft, clas
         </label>
         <label className="flex min-h-10 items-center border-b border-line transition-colors focus-within:border-line-strong">
           <span className="w-16 shrink-0 text-xs text-ink-3">主题</span>
-          <input
-            className="min-w-0 flex-1 bg-transparent py-2 text-sm outline-none placeholder:text-ink-3"
+          <Input
+            variant="ghost"
+            className="flex-1 px-1"
             readOnly={sending}
             onChange={(event) => {
               setSubject(event.target.value);
@@ -605,7 +604,6 @@ export function MailComposer({ ref, accountAddress, onClose, onSent, draft, clas
               size="icon-sm"
               aria-label="加粗"
               aria-pressed={formatState.bold}
-
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => format('bold')}
               title="加粗"
@@ -617,7 +615,6 @@ export function MailComposer({ ref, accountAddress, onClose, onSent, draft, clas
               size="icon-sm"
               aria-label="斜体"
               aria-pressed={formatState.italic}
-
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => format('italic')}
               title="斜体"
@@ -629,7 +626,6 @@ export function MailComposer({ ref, accountAddress, onClose, onSent, draft, clas
               size="icon-sm"
               aria-label="添加链接"
               disabled={!hasLinkSelection}
-
               onMouseDown={(event) => event.preventDefault()}
               onClick={openLinkDraft}
               title={hasLinkSelection ? '添加链接' : '选中文字后添加链接'}
@@ -641,7 +637,6 @@ export function MailComposer({ ref, accountAddress, onClose, onSent, draft, clas
               variant="ghost"
               size="icon-sm"
               aria-label="插入图片"
-
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => void pickFiles('inline')}
               title="插入图片"
@@ -652,7 +647,6 @@ export function MailComposer({ ref, accountAddress, onClose, onSent, draft, clas
               variant="ghost"
               size="icon-sm"
               aria-label="添加附件"
-
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => void pickFiles('attachment')}
               title="添加附件"
@@ -663,12 +657,12 @@ export function MailComposer({ ref, accountAddress, onClose, onSent, draft, clas
         ) : (
           <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line">
             <Link className="size-4 shrink-0 text-ink-3" strokeWidth={1.8} />
-            <input
+            <Input
+              variant="ghost"
               autoFocus
-              className={cn(
-                'min-w-0 flex-1 bg-transparent py-2 text-sm outline-none placeholder:text-ink-3',
-                linkInvalid && 'text-danger',
-              )}
+              className="flex-1 px-1"
+              aria-label="链接地址"
+              aria-invalid={linkInvalid}
               onChange={(event) => {
                 setLinkDraft(event.target.value);
                 setLinkInvalid(false);
@@ -727,14 +721,15 @@ export function MailComposer({ ref, accountAddress, onClose, onSent, draft, clas
                 <Paperclip className="size-3 shrink-0 text-ink-3" strokeWidth={1.8} />
                 <span className="max-w-56 truncate">{file.name}</span>
                 <span className="text-ink-3">{formatSize(file.size)}</span>
-                <button
+                <Button
+                  variant="ghost"
+                  size="icon-2xs"
                   aria-label={`移除 ${file.name}`}
-                  className="ml-1 grid size-4 place-items-center rounded-chip text-ink-3 hover:bg-hover-strong hover:text-ink"
+                  className="ml-1 size-4"
                   onClick={() => removeFile(file.id)}
-                  type="button"
                 >
                   <X className="size-3" strokeWidth={1.8} />
-                </button>
+                </Button>
               </span>
             ))}
           </div>

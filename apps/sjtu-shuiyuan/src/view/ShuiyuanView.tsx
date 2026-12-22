@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { PencilLine } from 'lucide-react';
-import { Button } from '@dela-agent/ui/button';
-import { cn } from '@dela-agent/ui/lib/cn';
-import { drawerFromRight } from '@dela-agent/ui/lib/motion';
+import { Button } from '@kynthos/ui/Button';
+import { twMerge as cn } from 'tailwind-merge';
 import { BindCard } from './BindCard';
 import { NewMessageDialog } from './NewMessageDialog';
 import { BookmarkList, ListHeader, NotificationList } from './PersonalLists';
@@ -55,7 +54,7 @@ export function ShuiyuanView() {
         </div>
         {reading ? (
           // 外层只在从列表进入时滑入；切帖只重挂载阅读器（草稿按帖子从会话内记忆恢复），不露出底下的信息流。
-          <div className={cn('absolute inset-0 z-10 bg-surface', drawerFromRight)}>
+          <div className={cn('absolute inset-0 z-10 bg-surface', 'animate-drawer-right')}>
             <TopicReader key={reading.topicId} reading={reading} />
           </div>
         ) : null}

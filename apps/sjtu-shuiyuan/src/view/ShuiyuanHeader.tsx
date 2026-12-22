@@ -1,21 +1,15 @@
 import { shuiyuanClient, errorMessage } from './bridge';
-import { showToast } from '@dela-agent/ui/toast';
+import { showToast } from '../../../../shared/feedback';
 import { useRef, useState, useEffect } from 'react';
 import { useIsFetching, useQueryClient } from '@tanstack/react-query';
 import { Bell, Bookmark, Mail, RefreshCw, Unplug } from 'lucide-react';
-import { Badge } from '@dela-agent/ui/badge';
-import { SearchInput } from '@dela-agent/ui/search-input';
-import { SegmentedControl } from '@dela-agent/ui/segmented-control';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@dela-agent/ui/select';
-import { cn } from '@dela-agent/ui/lib/cn';
+import { Badge } from '@kynthos/ui/Badge';
+import { SearchInput } from '@kynthos/ui/SearchInput';
+import { SegmentedControl } from '@kynthos/ui/SegmentedControl';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@kynthos/ui/Select';
+import { twMerge as cn } from 'tailwind-merge';
 import { clearSession, useShuiyuan, type ListSelection } from './store';
-import { Button } from '@dela-agent/ui/button';
+import { Button } from '@kynthos/ui/Button';
 import { listKey, useCounts, useSelectList, useSiteStructure } from './use-shuiyuan';
 
 const SEARCH_DEBOUNCE_MS = 400;
@@ -82,7 +76,7 @@ export function ShuiyuanHeader({ username }: { username: string | null }) {
         await clearSession();
       }
     } catch (error) {
-      showToast({ variant: 'error', title: '解除授权失败', description: errorMessage(error) });
+      showToast({ tone: 'danger', title: '解除授权失败', description: errorMessage(error) });
     } finally {
       setDisconnecting(false);
     }
@@ -173,10 +167,11 @@ export function ShuiyuanHeader({ username }: { username: string | null }) {
         <div className="flex flex-wrap items-center gap-2.5 lg:col-start-2 lg:row-start-1 lg:justify-self-center">
           <SegmentedControl
             aria-label="信息流类型"
-            labels={feedLabels}
-            onValueChange={(kind) => selectList({ kind })}
-            options={feedKinds}
-            value={feedKind === 'latest' || feedKind === 'featured' ? feedKind : null}
+            onValueChange={(kind) => {
+              if (kind === 'latest' || kind === 'featured') selectList({ kind });
+            }}
+            options={feedKinds.map((value) => ({ value, label: feedLabels[value] }))}
+            value={feedKind === 'latest' || feedKind === 'featured' ? feedKind : ''}
           />
           <span aria-hidden="true" className="h-4 w-px shrink-0 bg-line" />
           <Select

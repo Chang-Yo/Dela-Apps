@@ -1,11 +1,7 @@
+import { Drawer, DrawerContent, DrawerHeader } from '@kynthos/ui/Drawer';
+import { Item } from '@kynthos/ui/Item';
 import { leaveComposer } from './compose-close';
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  DialogDescription,
-  DialogClose,
-} from '@dela-agent/ui/dialog';
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@kynthos/ui/Dialog';
 import { ready } from '@dela-agent/sdk/client';
 import { MailStorage } from './MailStorage';
 import { FilePenLine, Trash2, Menu, Pencil } from 'lucide-react';
@@ -26,17 +22,17 @@ import { MailReader } from './MailReader';
 import { MailComposer, type MailComposerHandle } from './MailComposer';
 import { MailTrashList } from './MailTrashList';
 import { formatMailDate, formatFullDate, senderLabel } from './mail-format';
-import { Resizable } from '@dela-agent/ui/resizable';
-import { Button } from '@dela-agent/ui/button';
-import { PanelHeader } from '@dela-agent/ui/panel-header';
-import { cn } from '@dela-agent/ui/lib/cn';
-import { ConnectCard } from '@dela-agent/ui/connect-card';
-import { useMediaQuery } from '@dela-agent/ui/hooks/use-media-query';
+import { Resizable } from '@kynthos/ui/Resizable';
+import { Button } from '@kynthos/ui/Button';
+import { PanelHeader } from '@kynthos/ui/PanelHeader';
+import { twMerge as cn } from 'tailwind-merge';
+import { ConnectCard } from '../../../../shared/ConnectCard';
+import { useViewportWidth } from '../../../../shared/viewport';
 import { draftsKey, mailBoxKey, mailClient, useMailConnection, useMailState } from './use-mail';
-import { showToast } from '@dela-agent/ui/toast';
+import { showToast } from '../../../../shared/feedback';
 import { errorMessage } from './use-mail';
-import { Alert } from '@dela-agent/ui/alert';
-import { ErrorText } from '@dela-agent/ui/error-text';
+import { Alert } from '@kynthos/ui/Alert';
+import { ErrorText } from '@kynthos/ui/ErrorText';
 
 const MESSAGE_LIMIT = 300;
 
@@ -45,7 +41,6 @@ const MESSAGE_LIMIT = 300;
 const STACKED_THRESHOLD = 760;
 const FOLDERS_WIDTH = 220;
 const READER_COMFORT_WIDTH = 459;
-const NARROW_MEDIA_QUERY = '(max-width: 767px)';
 
 /** 回复预填不是本地草稿：不带 savedLocally，避免触发既有草稿的覆盖保存/发送后删除。 */
 function replyDraft(source: MailMessageDetail): PreparedEmail {
@@ -118,7 +113,7 @@ const messageKey = (id: number | null, readonly: boolean) => [
 
 function toastFailure(title: string) {
   return (reason: unknown): never => {
-    showToast({ variant: 'error', title, description: errorMessage(reason) });
+    showToast({ tone: 'danger', title, description: errorMessage(reason) });
     throw reason;
   };
 }
@@ -138,11 +133,11 @@ async function markSeen(client: QueryClient, message: MailMessageDetail) {
   try {
     const result = await mailClient.markSeen(message.id);
     if (!result.ok) {
-      showToast({ variant: 'error', title: '标记已读失败', description: result.error });
+      showToast({ tone: 'danger', title: '标记已读失败', description: result.error });
       return;
     }
   } catch (reason) {
-    showToast({ variant: 'error', title: '标记已读失败', description: errorMessage(reason) });
+    showToast({ tone: 'danger', title: '标记已读失败', description: errorMessage(reason) });
     return;
   }
   client.setQueryData<MailMessageSummary[]>(messagesKey(message.folderId), (messages) =>
@@ -193,7 +188,7 @@ function DesktopMailView({
   const [draft, setDraft] = useState<PreparedEmail | undefined>(initialDraft);
   const [openingDraft, setOpeningDraft] = useState(false);
   const composer = useRef<MailComposerHandle>(null);
-  const narrow = useMediaQuery(NARROW_MEDIA_QUERY);
+  const narrow = useViewportWidth() < 768;
   const [contentWidth, setContentWidth] = useState(Number.POSITIVE_INFINITY);
 
   const foldersQuery = useQuery({
@@ -312,7 +307,7 @@ function DesktopMailView({
       setDraft(await mailClient.openDraft(id));
       setComposing(true);
     } catch (reason) {
-      showToast({ variant: 'error', title: '打开草稿失败', description: errorMessage(reason) });
+      showToast({ tone: 'danger', title: '打开草稿失败', description: errorMessage(reason) });
     }
     setOpeningDraft(false);
   };
@@ -378,7 +373,7 @@ function DesktopMailView({
     try {
       const result = await mailClient.deleteMessage(message.id);
       if (!result.ok) {
-        showToast({ variant: 'error', title: '删除邮件失败', description: result.error });
+        showToast({ tone: 'danger', title: '删除邮件失败', description: result.error });
         return;
       }
       settleTarget();
@@ -388,10 +383,10 @@ function DesktopMailView({
         prev?.filter((item) => item.id !== message.id),
       );
       if (!message.seen) decrementUnread(queryClient, message.folderId);
-      showToast({ variant: 'success', title: '已移入已删除' });
+      showToast({ tone: 'success', title: '已移入已删除' });
       void queryClient.invalidateQueries({ queryKey: trashKey });
     } catch (reason) {
-      showToast({ variant: 'error', title: '删除邮件失败', description: errorMessage(reason) });
+      showToast({ tone: 'danger', title: '删除邮件失败', description: errorMessage(reason) });
     }
   };
 
@@ -400,16 +395,16 @@ function DesktopMailView({
     try {
       const result = await mailClient.restoreMessage(item.id);
       if (!result.ok) {
-        showToast({ variant: 'error', title: '恢复邮件失败', description: result.error });
+        showToast({ tone: 'danger', title: '恢复邮件失败', description: result.error });
         return;
       }
       queryClient.setQueryData<MailTrashItem[]>(trashKey, (prev) =>
         prev?.filter((row) => row.id !== item.id),
       );
-      showToast({ variant: 'success', title: `已恢复到 ${folderName}` });
+      showToast({ tone: 'success', title: `已恢复到 ${folderName}` });
       refreshMailbox(queryClient);
     } catch (reason) {
-      showToast({ variant: 'error', title: '恢复邮件失败', description: errorMessage(reason) });
+      showToast({ tone: 'danger', title: '恢复邮件失败', description: errorMessage(reason) });
     }
   };
 
@@ -425,7 +420,7 @@ function DesktopMailView({
       const result = await mailClient.purgeMessage(item.id);
       if (!result) return;
       if (!result.ok) {
-        showToast({ variant: 'error', title: '彻底删除失败', description: result.error });
+        showToast({ tone: 'danger', title: '彻底删除失败', description: result.error });
         return;
       }
       clearReading(item.id);
@@ -433,7 +428,7 @@ function DesktopMailView({
         prev?.filter((row) => row.id !== item.id),
       );
     } catch (reason) {
-      showToast({ variant: 'error', title: '彻底删除失败', description: errorMessage(reason) });
+      showToast({ tone: 'danger', title: '彻底删除失败', description: errorMessage(reason) });
     }
   };
 
@@ -442,13 +437,13 @@ function DesktopMailView({
       const result = await mailClient.emptyTrash();
       if (!result) return;
       if (!result.ok) {
-        showToast({ variant: 'error', title: '清空回收站失败', description: result.error });
+        showToast({ tone: 'danger', title: '清空回收站失败', description: result.error });
         return;
       }
       if (selectedMessageId !== null) clearReading(selectedMessageId);
       queryClient.setQueryData<MailTrashItem[]>(trashKey, []);
     } catch (reason) {
-      showToast({ variant: 'error', title: '清空回收站失败', description: errorMessage(reason) });
+      showToast({ tone: 'danger', title: '清空回收站失败', description: errorMessage(reason) });
     }
   };
 
@@ -487,7 +482,7 @@ function DesktopMailView({
   const stacked = narrow || contentWidth < STACKED_THRESHOLD;
   // 非窄屏但容器偏窄时强制折叠文件夹栏，不改持久化偏好；阈值随当前列表宽度浮动。
   const autoCollapseFolders =
-    !narrow && contentWidth < FOLDERS_WIDTH + listWidth + 1 + READER_COMFORT_WIDTH;
+    !narrow && contentWidth < FOLDERS_WIDTH + listWidth + 4 + READER_COMFORT_WIDTH;
   const effectiveFoldersCollapsed = foldersCollapsed || autoCollapseFolders;
   const stackedPlacement = narrow ? 'col-span-full row-start-2' : 'col-start-2';
 
@@ -602,10 +597,10 @@ function DesktopMailView({
               setPendingTarget(null);
               setComposing(false);
               setDraft(undefined);
-              showToast({ variant: 'success', title: '邮件已发送' });
+              showToast({ tone: 'success', title: '邮件已发送' });
               if (warning)
                 showToast({
-                  variant: 'error',
+                  tone: 'danger',
                   title: '请检查发信结果',
                   description: warning,
                 });
@@ -632,17 +627,14 @@ function DesktopMailView({
               {!localDrafts.length && <p className="text-sm text-ink-3">暂无草稿</p>}
               {localDrafts.map((item) => (
                 <div key={item.id} className="flex items-center gap-2 border-b py-3">
-                  <button
-                    disabled={openingDraft}
-                    className="min-w-0 flex-1 rounded text-left transition-colors hover:bg-hover-strong"
+                  <Item
+                    isDisabled={openingDraft}
+                    className="flex-1"
                     onClick={() => void editDraft(item.id)}
-                  >
-                    <strong className="block truncate text-sm">{item.subject || '(无主题)'}</strong>
-                    <span className="block truncate text-xs text-ink-3">
-                      {item.recipientText || '未填写收件人'} ·{' '}
-                      {new Date(item.updatedAt).toLocaleString('zh-CN')}
-                    </span>
-                  </button>
+                    label={item.subject || '(无主题)'}
+                    descriptionLines={1}
+                    description={`${item.recipientText || '未填写收件人'} · ${new Date(item.updatedAt).toLocaleString('zh-CN')}`}
+                  />
                   <Button
                     aria-label="删除草稿"
                     title="删除草稿"
@@ -661,7 +653,7 @@ function DesktopMailView({
                         )
                         .catch((reason) =>
                           showToast({
-                            variant: 'error',
+                            tone: 'danger',
                             title: '删除草稿失败',
                             description: errorMessage(reason),
                           }),
@@ -704,8 +696,9 @@ function DesktopMailView({
               />
             )}
             <Resizable
-              className={stacked ? 'hidden' : 'border-line/60'}
+              className={stacked ? 'hidden' : '-mx-2 w-5'}
               label="调整邮件列表宽度"
+              controlsId="message-list"
               max={480}
               min={320}
               onValueChange={setListWidth}
@@ -735,11 +728,15 @@ function DesktopMailView({
           </>
         )}
       </div>
-      <Dialog open={mobileDrawerOpen && narrow} onOpenChange={setMobileDrawerOpen}>
-        <DialogContent size="sm" className="flex h-[85dvh] flex-col">
-          <DialogTitle>邮件文件夹</DialogTitle>
-          <DialogDescription className="sr-only">选择一个文件夹或编辑邮件</DialogDescription>
-          <DialogClose className="absolute top-4 right-4" />
+      <Drawer open={mobileDrawerOpen && narrow} onOpenChange={setMobileDrawerOpen}>
+        <DrawerContent
+          side="start"
+          width={320}
+          padding="sm"
+          hasScrollRegion={false}
+          closeLabel="关闭"
+        >
+          <DrawerHeader title="邮件文件夹" subtitle="选择一个文件夹或编辑邮件" />
           <MailFolders
             className="min-h-0 flex-1 border-r-0"
             onSettings={() => {
@@ -765,13 +762,12 @@ function DesktopMailView({
             sync={sync}
             setFoldersCollapsed={setFoldersCollapsed}
           />
-        </DialogContent>
-      </Dialog>
+        </DrawerContent>
+      </Drawer>
       <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
-        <DialogContent size="sm">
+        <DialogContent closeLabel="关闭" className="max-w-sm">
           <DialogTitle>邮箱设置</DialogTitle>
           <DialogDescription className="break-all">{accountAddress}</DialogDescription>
-          <DialogClose className="absolute top-4 right-4" />
           <MailStorage onClose={() => setSettingsOpen(false)} />
         </DialogContent>
       </Dialog>

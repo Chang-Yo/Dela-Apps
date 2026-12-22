@@ -1,7 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, type ImgHTMLAttributes, type MouseEvent } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ImgHTMLAttributes,
+  type MouseEvent,
+} from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { openLightbox } from '@dela-agent/ui/lightbox';
-import { showToast } from '@dela-agent/ui/toast';
+import { Lightbox } from '@kynthos/ui/Lightbox';
+import { showToast } from '../../../../shared/feedback';
 import { shuiyuanContent, type ResolveImage } from './shuiyuan-html';
 import { shuiyuanTopicFromUrl } from '../contract';
 import { errorMessage, shuiyuanClient } from './bridge';
@@ -76,6 +83,7 @@ export function ShuiyuanHtmlBody({
   resolveImage?: ResolveImage;
 }) {
   const root = useRef<HTMLDivElement>(null);
+  const [image, setImage] = useState<{ src: string; alt: string } | null>(null);
   const client = useQueryClient();
   useLayoutEffect(() => {
     const body = root.current!;
@@ -94,23 +102,36 @@ export function ShuiyuanHtmlBody({
     event.preventDefault();
     const preview = link.querySelector('img');
     if (link.classList.contains('lightbox') && preview?.src) {
-      openLightbox(preview.src, preview.alt);
+      setImage({ src: preview.src, alt: preview.alt || title });
       return;
     }
     const topic = shuiyuanTopicFromUrl(url);
     if (topic && onOpenTopic) onOpenTopic(topic.topicId, topic.postNumber);
     else
       void shuiyuanClient.openExternal(url).catch((error) => {
-        showToast({ variant: 'error', title: '打开链接失败', description: errorMessage(error) });
+        showToast({ tone: 'danger', title: '打开链接失败', description: errorMessage(error) });
       });
   };
   return (
-    <div
-      ref={root}
-      role="article"
-      aria-label={title}
-      className="shuiyuan-body"
-      onClick={openLink}
-    />
+    <>
+      <div
+        ref={root}
+        role="article"
+        aria-label={title}
+        className="shuiyuan-body"
+        onClick={openLink}
+      />
+      {image && (
+        <Lightbox
+          open
+          src={image.src}
+          alt={image.alt}
+          closeLabel="关闭"
+          onOpenChange={(open) => {
+            if (!open) setImage(null);
+          }}
+        />
+      )}
+    </>
   );
 }

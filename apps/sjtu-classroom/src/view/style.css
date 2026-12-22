@@ -1,18 +1,22 @@
-@import 'tailwindcss';
-@import '@dela-agent/ui/tokens.css';
-@import '@dela-agent/ui/base.css';
+@import '../../../../shared/theme.css';
 @source './';
-@layer base {
-  html,
-  body,
-  #root {
-    height: 100%;
-    min-width: 0;
-    margin: 0;
-    overflow: hidden;
+
+/* 全屏时只保留播放器和浮层，键盘焦点也不会落进隐藏的课程栏。 */
+html:fullscreen #classroom-courses,
+html:fullscreen #classroom-courses + [role='separator'] {
+  display: none;
+}
+
+@layer components {
+  .playback-progress [data-slot='slider-track'] {
+    background-image: linear-gradient(
+      to right,
+      var(--kynthos-line-strong) var(--buffered),
+      transparent var(--buffered)
+    );
   }
-  body {
-    background: var(--surface);
-    color: var(--ink);
+  .playback-progress [data-slot='slider-thumb'] {
+    width: 1rem;
+    height: 1rem;
   }
 }

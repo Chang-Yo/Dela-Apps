@@ -1,6 +1,6 @@
 import { CalendarDays, LogIn } from 'lucide-react';
-import { Button } from '@dela-agent/ui/button';
-import { ConnectCard } from '@dela-agent/ui/connect-card';
+import { Button } from '@kynthos/ui/Button';
+import { ConnectCard } from '../../../../shared/ConnectCard';
 export function TimetableConnectCard({
   busy,
   onConnect,

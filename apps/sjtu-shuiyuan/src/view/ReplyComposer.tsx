@@ -2,16 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { Prec } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import { Code, Eye, FileWarning, Maximize2, Minimize2, Paperclip, Send, X } from 'lucide-react';
-import { Button } from '@dela-agent/ui/button';
-import { sheetUp } from '@dela-agent/ui/lib/motion';
-import { cn } from '@dela-agent/ui/lib/cn';
+import { Button } from '@kynthos/ui/Button';
+import { twMerge as cn } from 'tailwind-merge';
 import { errorMessage } from './bridge';
 import { TextEditor, MarkdownPreview } from './ComposerEditor';
-import { showToast } from '@dela-agent/ui/toast';
+import { showToast } from '../../../../shared/feedback';
 import { replyPreviewMarkdown, uploadMarkdown } from './shuiyuan-format';
 import { rememberUpload, useShuiyuan } from './store';
 import { shuiyuanClient } from './use-shuiyuan';
-import { Spinner } from '@dela-agent/ui/spinner';
+import { Spinner } from '@kynthos/ui/Spinner';
 
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 
@@ -75,7 +74,7 @@ export function ReplyComposer({
     try {
       await onSubmit();
     } catch (reason) {
-      showToast({ variant: 'error', title: '回复发送失败', description: errorMessage(reason) });
+      showToast({ tone: 'danger', title: '回复发送失败', description: errorMessage(reason) });
     }
     setBusy(false);
   };
@@ -136,7 +135,7 @@ export function ReplyComposer({
         replacePlaceholder(view, placeholder, uploadMarkdown(file, upload));
       } catch (reason) {
         replacePlaceholder(view, placeholder, '');
-        showToast({ variant: 'error', title: '附件上传失败', description: errorMessage(reason) });
+        showToast({ tone: 'danger', title: '附件上传失败', description: errorMessage(reason) });
       }
       setUploads((current) => current.filter((item) => item.key !== key));
     }
@@ -170,7 +169,7 @@ export function ReplyComposer({
       role="form"
       aria-label="回复"
       className={cn(
-        sheetUp,
+        'animate-sheet-up',
         'z-drawer mx-auto flex w-full max-w-2xl flex-col rounded-t-window bg-surface shadow-overlay',
         maximized ? 'absolute inset-x-0 top-3 bottom-0' : 'relative h-[min(22rem,50%)] shrink-0',
       )}
@@ -194,7 +193,6 @@ export function ReplyComposer({
             variant="ghost"
             size="icon-2xs"
             aria-label="改为回复帖子"
-
             onClick={onClearReplyTarget}
             title="改为回复帖子"
           >
@@ -278,16 +276,17 @@ export function ReplyComposer({
               {item.error ? (
                 <>
                   <span className="text-danger">{item.error}</span>
-                  <button
+                  <Button
+                    variant="ghost"
+                    size="icon-2xs"
                     aria-label={`移除 ${item.name}`}
-                    className="grid size-4 shrink-0 place-items-center rounded transition-colors hover:text-ink"
+                    className="size-4"
                     onClick={() =>
                       setUploads((current) => current.filter((u) => u.key !== item.key))
                     }
-                    type="button"
                   >
                     <X className="size-3" />
-                  </button>
+                  </Button>
                 </>
               ) : null}
             </span>

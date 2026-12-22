@@ -1,10 +1,10 @@
 import { lazy, Suspense, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Code, Eye, Send } from 'lucide-react';
-import { Button } from '@dela-agent/ui/button';
-import { Input } from '@dela-agent/ui/input';
+import { Button } from '@kynthos/ui/Button';
+import { Input } from '@kynthos/ui/Input';
 import { errorMessage } from './bridge';
-import { showToast } from '@dela-agent/ui/toast';
+import { showToast } from '../../../../shared/feedback';
 import { openTopic } from './store';
 import { shuiyuanClient } from './use-shuiyuan';
 import {
@@ -12,10 +12,9 @@ import {
   DialogContent,
   DialogTitle,
   DialogDescription,
-  DialogClose,
   DialogHeader,
-} from '@dela-agent/ui/dialog';
-import { Field } from '@dela-agent/ui/field';
+} from '@kynthos/ui/Dialog';
+import { Field } from '@kynthos/ui/Field';
 import { replyPreviewMarkdown } from './shuiyuan-format';
 
 const TextEditor = lazy(async () => ({ default: (await import('./ComposerEditor')).TextEditor }));
@@ -61,17 +60,16 @@ export function NewMessageDialog({
       openTopic(topicId);
       void queryClient.invalidateQueries({ queryKey: ['shuiyuan', 'counts'] });
     } catch (reason) {
-      showToast({ variant: 'error', title: '发送私信失败', description: errorMessage(reason) });
+      showToast({ tone: 'danger', title: '发送私信失败', description: errorMessage(reason) });
     }
     setBusy(false);
   };
 
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent size="lg" scroll>
+      <DialogContent closeLabel="关闭" className="max-w-2xl">
         <DialogHeader>
           <DialogTitle>新私信</DialogTitle>
-          <DialogClose />
         </DialogHeader>
         <DialogDescription>
           私信只发送给你填写的收件人，支持多个用户名（逗号分隔）。

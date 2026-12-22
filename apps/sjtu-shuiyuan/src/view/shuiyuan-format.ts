@@ -14,7 +14,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { ShuiyuanNotificationItem, ShuiyuanSiteStructure, ShuiyuanUpload } from '../contract';
-import { formatBytes } from '@dela-agent/ui/lib/format-bytes';
+import { formatBytes } from '../../../../shared/format-bytes';
 
 /** 水源站点的头像和媒体基地址，界面通过应用后端获取可显示的地址。 */
 export const SHUIYUAN_ORIGIN = 'https://shuiyuan.sjtu.edu.cn';

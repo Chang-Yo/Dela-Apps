@@ -1,9 +1,9 @@
 import { ArrowLeft, Bookmark, CheckCheck } from 'lucide-react';
 import type * as React from 'react';
 import { errorMessage } from './bridge';
-import { Button } from '@dela-agent/ui/button';
-import { EmptyState } from '@dela-agent/ui/empty-state';
-import { cn } from '@dela-agent/ui/lib/cn';
+import { Button } from '@kynthos/ui/Button';
+import { EmptyState } from '@kynthos/ui/EmptyState';
+import { twMerge as cn } from 'tailwind-merge';
 import { FeedCard, FeedCardSkeleton, FeedColumn, FeedIcon } from './FeedCard';
 import { ShuiyuanTitle } from './shuiyuan-emoji';
 import { openTopic } from './store';
@@ -15,8 +15,8 @@ import {
   useSelectList,
 } from './use-shuiyuan';
 import { describeNotification, formatListDate } from './shuiyuan-format';
-import { Alert } from '@dela-agent/ui/alert';
-import { InlineButton } from '@dela-agent/ui/inline-button';
+import { Alert } from '@kynthos/ui/Alert';
+import { InlineButton } from '@kynthos/ui/InlineButton';
 
 export function ListHeader({ children }: { children?: React.ReactNode }) {
   const selectList = useSelectList();
@@ -48,6 +48,7 @@ export function BookmarkList() {
       <FeedColumn>
         {bookmarks.map((bookmark) => (
           <FeedCard
+            label={bookmark.title}
             key={bookmark.id}
             leading={<FeedIcon icon={Bookmark} />}
             onClick={() => openTopic(bookmark.topicId, bookmark.linkedPostNumber ?? undefined)}
@@ -107,6 +108,7 @@ export function NotificationList() {
           const meta = describeNotification(item);
           return (
             <FeedCard
+              label={meta.text}
               key={item.id}
               leading={<FeedIcon icon={meta.icon} />}
               onClick={() => {

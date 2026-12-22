@@ -3,16 +3,16 @@ import type { HostFile } from '@dela-agent/sdk';
 import { useState } from 'react';
 import { FileOutput, Play, RotateCcw } from 'lucide-react';
 import { errorMessage } from './bridge';
-import { showToast } from '@dela-agent/ui/toast';
+import { showToast } from '../../../../shared/feedback';
 import type { ClassroomVideo, VideoCourse } from '../contract';
-import { Button } from '@dela-agent/ui/button';
-import { EmptyState } from '@dela-agent/ui/empty-state';
-import { SearchInput } from '@dela-agent/ui/search-input';
-import { cn } from '@dela-agent/ui/lib/cn';
+import { Button } from '@kynthos/ui/Button';
+import { EmptyState } from '@kynthos/ui/EmptyState';
+import { SearchInput } from '@kynthos/ui/SearchInput';
+import { twMerge as cn } from 'tailwind-merge';
 import { formatTime, lectureFileName, lectureTitle } from './player-format';
 import { useClassroom } from './store';
 import { classroomClient, useSelection, useTranscript } from './use-classroom';
-import { Spinner } from '@dela-agent/ui/spinner';
+import { Spinner } from '@kynthos/ui/Spinner';
 
 export function TranscriptPanel() {
   const { course, video } = useSelection();
@@ -45,10 +45,10 @@ function TranscriptReader({ course, video }: { course: VideoCourse; video: Class
       });
       if (saved) {
         setFile(saved);
-        showToast({ variant: 'success', title: '文稿已导出' });
+        showToast({ tone: 'success', title: '文稿已导出' });
       }
     } catch (cause) {
-      showToast({ variant: 'error', title: '导出失败', description: errorMessage(cause) });
+      showToast({ tone: 'danger', title: '导出失败', description: errorMessage(cause) });
     }
     setExporting(false);
   };
@@ -125,15 +125,16 @@ function TranscriptReader({ course, video }: { course: VideoCourse; video: Class
                     active && 'bg-selected text-ink',
                   )}
                 >
-                  <button
-                    type="button"
-                    className="mb-1 inline-flex items-center gap-1 rounded-chip px-1 py-0.5 text-xs tabular-nums text-ink-3 hover:bg-hover-strong hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+                  <Button
+                    variant="ghost"
+                    size="2xs"
+                    className="mb-1 px-1 tabular-nums text-ink-3"
                     aria-label={`跳转到 ${formatTime(segment.startMs / 1000)}`}
                     onClick={() => seekTo(video.id, segment.startMs / 1000)}
                   >
                     <Play aria-hidden className="size-3" />
                     {formatTime(segment.startMs / 1000)}
-                  </button>
+                  </Button>
                   <p className="whitespace-pre-wrap break-words">
                     <Highlight text={segment.text} query={keyword} />
                   </p>

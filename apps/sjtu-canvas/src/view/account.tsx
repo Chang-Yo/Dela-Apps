@@ -2,18 +2,17 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { PageContext } from '@dela-agent/sdk/client';
 import { BookOpen, ExternalLink, KeyRound } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { Button } from '@dela-agent/ui/button';
-import { Input } from '@dela-agent/ui/input';
-import { ConnectCard } from '@dela-agent/ui/connect-card';
+import { Button } from '@kynthos/ui/Button';
+import { Input } from '@kynthos/ui/Input';
+import { ConnectCard } from '../../../../shared/ConnectCard';
+import { AlertDialog } from '@kynthos/ui/AlertDialog';
 import {
-  ConfirmDialog,
   Dialog,
   DialogHeader,
   DialogTitle,
   DialogContent,
-  DialogClose,
   DialogDescription,
-} from '@dela-agent/ui/dialog';
+} from '@kynthos/ui/Dialog';
 import type { CanvasState } from '../contract';
 
 function ConnectForm({ api, done }: { api: PageContext; done?: () => void }) {
@@ -132,11 +131,9 @@ export function Account({ api, onChange }: { api: PageContext; onChange: () => v
           if (!open) setAction(null);
         }}
       >
-        <DialogContent size="sm" scroll>
+        <DialogContent closeLabel="关闭" className="max-w-sm">
           <DialogHeader>
             <DialogTitle>管理 Canvas 连接</DialogTitle>
-
-            <DialogClose />
           </DialogHeader>
           <DialogDescription className="mb-3">
             更新令牌后，同一账号的课程缓存与已读记录会保留。
@@ -157,7 +154,8 @@ export function Account({ api, onChange }: { api: PageContext; onChange: () => v
           </Button>
         </DialogContent>
       </Dialog>
-      <ConfirmDialog
+      <AlertDialog
+        cancelLabel="取消"
         open={action === 'disconnect'}
         onOpenChange={(open) => {
           if (!open) setAction(null);
@@ -167,10 +165,9 @@ export function Account({ api, onChange }: { api: PageContext; onChange: () => v
           disconnect.error?.message ??
           '将移除本机令牌，课程缓存仍保留在本机。重新连接后可以继续使用。'
         }
-        confirmLabel="断开连接"
-        busy={disconnect.isPending}
-        destructive
-        onConfirm={() => disconnect.mutate()}
+        actionLabel="断开连接"
+        isActionLoading={disconnect.isPending}
+        onAction={() => disconnect.mutate()}
       />
     </>
   );

@@ -1,25 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
-import { Input } from '@dela-agent/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@dela-agent/ui/select';
-import { Field } from '@dela-agent/ui/field';
+import { Input } from '@kynthos/ui/Input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@kynthos/ui/Select';
+import { Field } from '@kynthos/ui/Field';
 import { useState } from 'react';
-import { Button } from '@dela-agent/ui/button';
+import { Button } from '@kynthos/ui/Button';
 import { errorMessage } from './bridge';
-import { showToast } from '@dela-agent/ui/toast';
+import { showToast } from '../../../../shared/feedback';
 import { shuiyuanClient } from './use-shuiyuan';
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  DialogDescription,
-  DialogClose,
-} from '@dela-agent/ui/dialog';
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@kynthos/ui/Dialog';
 
 export function AddToProjectDialog({
   open,
@@ -61,7 +49,7 @@ export function AddToProjectDialog({
       if (file) {
         setTarget('folder');
         setName('');
-        showToast({ variant: 'success', title: '已导出 Markdown', description: file.name });
+        showToast({ tone: 'success', title: '已导出 Markdown', description: file.name });
         onClose();
       }
     } catch (reason) {
@@ -72,7 +60,7 @@ export function AddToProjectDialog({
 
   return (
     <Dialog onOpenChange={(next) => (next || busy ? undefined : onClose())} open={open}>
-      <DialogContent scroll>
+      <DialogContent closeLabel="关闭">
         <div className="flex items-start justify-between gap-4">
           <div>
             <DialogTitle>导出到项目</DialogTitle>
@@ -80,7 +68,6 @@ export function AddToProjectDialog({
               将「{topicTitle || '该帖子'}」的可见楼层导出为 Markdown 和配套资料。已有文件会保留。
             </DialogDescription>
           </div>
-          <DialogClose />
         </div>
         <div role="form" className="mt-4 grid gap-4">
           <Field label="导出位置">

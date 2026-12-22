@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { CalendarRange } from 'lucide-react';
-import { Button } from '@dela-agent/ui/button';
-import { Calendar } from '@dela-agent/ui/calendar';
-import { Popover, PopoverContent, PopoverTrigger } from '@dela-agent/ui/popover';
+import { Button } from '@kynthos/ui/Button';
+import { Calendar } from '@kynthos/ui/Calendar';
+import { Popover, PopoverContent, PopoverTrigger } from '@kynthos/ui/Popover';
 import { parseDate, weekStartFor } from './timetable-format';
-import { dateKey, formatMonthDay, dayMilliseconds } from '@dela-agent/ui/lib/dates';
+import { dateKey, formatMonthDay, dayMilliseconds } from './calendar';
 import { errorMessage } from './use-timetable';
 import { timetableClient } from './use-timetable';
-import { ErrorText } from '@dela-agent/ui/error-text';
+import { ErrorText } from '@kynthos/ui/ErrorText';
 
 /** 选中的日期先只改按钮上的文字，保存后课表才按新日期重排。 */
 export function SemesterStartPicker({
@@ -48,11 +48,13 @@ export function SemesterStartPicker({
 
   return (
     <Popover onOpenChange={(next) => (next ? setOpen(true) : close())} open={open}>
-      <PopoverTrigger className="inline-flex h-8 items-center gap-1.5 rounded-control bg-fill px-2.5 text-xs font-medium text-ink outline-none transition-colors hover:bg-hover-strong focus-visible:ring-3 focus-visible:ring-accent-tint">
-        <CalendarRange className="size-3.5 text-ink-3" />
-        {value ? `开学 ${formatMonthDay(parseDate(value))}` : '设置开学日期'}
+      <PopoverTrigger asChild>
+        <Button variant="secondary" size="sm">
+          <CalendarRange className="size-3.5 text-ink-3" />
+          {value ? `开学 ${formatMonthDay(parseDate(value))}` : '设置开学日期'}
+        </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-auto p-2">
+      <PopoverContent label="选择开学日期" align="start" className="w-auto" padding={2}>
         <Calendar
           onValueChange={(date) => setDraft(dateKey(date))}
           value={value ? parseDate(value) : null}

@@ -2,11 +2,11 @@ import { useId, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { KeyRound, LogIn } from 'lucide-react';
 import { errorMessage } from './bridge';
-import { Button } from '@dela-agent/ui/button';
-import { ConnectCard } from '@dela-agent/ui/connect-card';
+import { Button } from '@kynthos/ui/Button';
+import { ConnectCard } from '../../../../shared/ConnectCard';
 import { ShuiyuanIcon } from './shuiyuan-icon';
-import { Textarea } from '@dela-agent/ui/textarea';
-import { showToast } from '@dela-agent/ui/toast';
+import { Textarea } from '@kynthos/ui/Textarea';
+import { showToast } from '../../../../shared/feedback';
 import { shuiyuanClient } from './use-shuiyuan';
 
 export function BindCard() {
@@ -38,7 +38,7 @@ export function BindForm() {
     try {
       await shuiyuanClient.startAuth();
     } catch (reason) {
-      showToast({ variant: 'error', title: '打开授权页面失败', description: errorMessage(reason) });
+      showToast({ tone: 'danger', title: '打开授权页面失败', description: errorMessage(reason) });
     }
     setAuthBusy(false);
   };

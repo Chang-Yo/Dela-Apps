@@ -1,3 +1,4 @@
+import { Button } from '@kynthos/ui/Button';
 import type { ReactElement, ReactNode } from 'react';
 
 import {
@@ -15,10 +16,9 @@ import {
 } from 'lucide-react';
 
 import type { MailFolderInfo, MailAccountInfo, MailSyncStatus } from '../contract';
-import { PanelToggle } from '@dela-agent/ui/panel-toggle';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@dela-agent/ui/tooltip';
-import { cn } from '@dela-agent/ui/lib/cn';
-import { fadeIn } from '@dela-agent/ui/lib/motion';
+import { PanelToggle } from '@kynthos/ui/PanelToggle';
+import { Tooltip } from '@kynthos/ui/Tooltip';
+import { twMerge as cn } from 'tailwind-merge';
 
 const FOLDER_ICONS: Record<string, LucideIcon> = {
   '\\Inbox': Inbox,
@@ -55,9 +55,8 @@ function CollapsedTip({
 }) {
   if (!collapsed) return children;
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent side="right">{label}</TooltipContent>
+    <Tooltip content={label} side="right" delay={300}>
+      {children}
     </Tooltip>
   );
 }
@@ -87,7 +86,8 @@ function SidebarRow({
   selected,
   icon: Icon,
   label,
-  count,
+  text,
+  count = null,
   countLabel,
   showDot = true,
   onSelect,
@@ -96,22 +96,23 @@ function SidebarRow({
   selected: boolean;
   icon: LucideIcon;
   label: string;
-  count: number | null;
-  countLabel: string;
+  text?: string;
+  count?: number | null;
+  countLabel?: string;
   showDot?: boolean;
   onSelect: () => void;
 }) {
   const hasCount = count !== null && count > 0;
   return (
     <CollapsedTip collapsed={collapsed} label={label}>
-      <button
+      <Button
+        variant="ghost"
+        size="sm"
         aria-current={selected ? 'page' : undefined}
         aria-label={hasCount ? `${label}，${countLabel}` : label}
         className={cn(
-          'relative flex h-8 shrink-0 items-center rounded-control px-2 text-left text-sm transition-colors duration-base',
-          selected
-            ? 'bg-selected font-medium text-ink'
-            : 'text-ink-2 hover:bg-hover hover:text-ink',
+          'min-w-0 px-2 text-left text-sm font-normal [&_[data-slot=button-content]]:w-full [&_[data-slot=button-content]]:gap-0',
+          selected && 'bg-selected font-medium text-ink',
         )}
         onClick={onSelect}
         type="button"
@@ -120,9 +121,11 @@ function SidebarRow({
           className={cn('size-4 shrink-0', selected ? 'text-ink' : 'text-ink-3')}
           strokeWidth={1.8}
         />
-        <RowLabel collapsed={collapsed}>{label}</RowLabel>
+        <RowLabel collapsed={collapsed}>{text ?? label}</RowLabel>
         {!collapsed && hasCount && (
-          <span className={cn(fadeIn, 'ml-2.5 shrink-0 text-xs tabular-nums text-ink-3')}>
+          <span
+            className={cn('animate-fade-in', 'ml-2.5 shrink-0 text-xs tabular-nums text-ink-3')}
+          >
             {count}
           </span>
         )}
@@ -132,7 +135,7 @@ function SidebarRow({
             className="absolute top-1 right-1 size-1.5 rounded-full bg-ink"
           />
         )}
-      </button>
+      </Button>
     </CollapsedTip>
   );
 }
@@ -193,6 +196,8 @@ export function MailFolders({
       {!hideHeader && (
         <div className="flex h-11 shrink-0 items-center px-3">
           <PanelToggle
+            expandLabel="展开"
+            collapseLabel="收起"
             collapsed={foldersCollapsed}
             controlsId="mail-folders"
             label="邮件文件夹"
@@ -267,39 +272,23 @@ export function MailFolders({
         })}
       </nav>
       <div className="mt-auto grid grid-cols-[minmax(0,1fr)] content-start gap-0.5 p-2">
-        <CollapsedTip collapsed={foldersCollapsed} label="写邮件">
-          <button
-            aria-current={composing ? 'page' : undefined}
-            aria-label="写邮件"
-            className={cn(
-              'flex h-8 shrink-0 items-center rounded-control px-2 text-left text-sm transition-colors duration-base',
-              composing
-                ? 'bg-selected font-medium text-ink'
-                : 'text-ink-2 hover:bg-hover hover:text-ink',
-            )}
-            onClick={onCompose}
-            type="button"
-          >
-            <Pencil
-              className={cn('size-4 shrink-0', composing ? 'text-ink' : 'text-ink-3')}
-              strokeWidth={1.8}
-            />
-            <RowLabel collapsed={foldersCollapsed}>写邮件</RowLabel>
-          </button>
-        </CollapsedTip>
+        <SidebarRow
+          label="写邮件"
+          icon={Pencil}
+          selected={composing}
+          collapsed={foldersCollapsed}
+          onSelect={onCompose}
+        />
         <div aria-hidden="true" className="my-2 border-t border-line" />
 
-        <CollapsedTip collapsed={foldersCollapsed} label="邮箱设置">
-          <button
-            type="button"
-            aria-label="邮箱设置"
-            onClick={onSettings}
-            className="flex h-8 min-w-0 items-center rounded-control px-2 text-left text-sm text-ink-2 transition-colors hover:bg-hover hover:text-ink"
-          >
-            <Settings className="size-4 shrink-0 text-ink-3" strokeWidth={1.8} />
-            <RowLabel collapsed={foldersCollapsed}>{account?.address ?? '邮箱设置'}</RowLabel>
-          </button>
-        </CollapsedTip>
+        <SidebarRow
+          label="邮箱设置"
+          text={account?.address}
+          icon={Settings}
+          selected={false}
+          collapsed={foldersCollapsed}
+          onSelect={onSettings}
+        />
       </div>
     </aside>
   );

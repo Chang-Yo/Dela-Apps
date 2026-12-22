@@ -1,17 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage } from './use-mail';
 import { useState } from 'react';
-import { Input } from '@dela-agent/ui/input';
-import { Button } from '@dela-agent/ui/button';
-import { ErrorText } from '@dela-agent/ui/error-text';
-import { showToast } from '@dela-agent/ui/toast';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@dela-agent/ui/select';
+import { Input } from '@kynthos/ui/Input';
+import { Button } from '@kynthos/ui/Button';
+import { ErrorText } from '@kynthos/ui/ErrorText';
+import { showToast } from '../../../../shared/feedback';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@kynthos/ui/Select';
 import type { MailTrashRetention } from '../contract';
 import { mailClient, useMailConnection } from './use-mail';
 
@@ -30,7 +24,7 @@ export function MailStorage({ onClose }: { onClose: () => void }) {
       else {
         await connection.updatePassword(password);
         await mailClient.sync();
-        showToast({ variant: 'success', title: '邮箱密码已更新' });
+        showToast({ tone: 'success', title: '邮箱密码已更新' });
       }
       onClose();
     } catch (error) {
@@ -49,7 +43,7 @@ export function MailStorage({ onClose }: { onClose: () => void }) {
     mutationFn: mailClient.setTrashRetention,
     onSuccess: (next) => queryClient.setQueryData(retentionKey, next),
     onError: (error) =>
-      showToast({ variant: 'error', title: '保存保留期失败', description: errorMessage(error) }),
+      showToast({ tone: 'danger', title: '保存保留期失败', description: errorMessage(error) }),
   });
 
   return (

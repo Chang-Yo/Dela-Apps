@@ -1,34 +1,18 @@
-@import 'tailwindcss';
-@import '@dela-agent/ui/tokens.css';
-@import '@dela-agent/ui/base.css';
+@import '../../../../shared/theme.css';
 @source './';
-@layer base {
-  html,
-  body,
-  #root {
-    height: 100%;
-    min-width: 0;
-    margin: 0;
-    overflow: hidden;
-  }
-  body {
-    background: var(--surface);
-    color: var(--ink);
-  }
-}
 
 .shuiyuan-body {
-  --fg: var(--ink);
-  --fg-muted: var(--ink-2);
-  --soft: var(--inset);
-  --link: var(--accent-ink);
+  --fg: var(--kynthos-ink);
+  --fg-muted: var(--kynthos-ink-2);
+  --soft: var(--kynthos-inset);
+  --link: var(--kynthos-accent-ink);
   font-size: 0.9375rem;
   line-height: 1.8;
   overflow-wrap: anywhere;
   overflow: hidden;
   color: var(--fg);
   &::selection {
-    background: color-mix(in oklch, var(--accent) 22%, transparent);
+    background: color-mix(in oklch, var(--kynthos-accent) 22%, transparent);
   }
   ul {
     list-style: disc;
@@ -37,7 +21,7 @@
     list-style: decimal;
   }
   img[data-media]:not([src]) {
-    background: var(--inset);
+    background: var(--kynthos-inset);
   }
   p {
     margin: 0 0 0.85em;
@@ -98,7 +82,7 @@
   }
   hr {
     border: 0;
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--kynthos-line);
     margin: 1.5em 0;
   }
   small {
@@ -133,7 +117,7 @@
   blockquote {
     margin: 0.85em 0;
     padding: 0.05em 0 0.05em 0.9em;
-    border-left: 2px solid var(--line);
+    border-left: 2px solid var(--kynthos-line);
     color: var(--fg-muted);
   }
   blockquote > :last-child {
@@ -142,7 +126,7 @@
 
   aside.quote {
     margin: 0.9em 0;
-    border: 1px solid var(--line);
+    border: 1px solid var(--kynthos-line);
     border-radius: 0.5rem;
     overflow: hidden;
   }
@@ -179,7 +163,7 @@
 
   aside.onebox {
     margin: 0.9em 0;
-    border: 1px solid var(--line);
+    border: 1px solid var(--kynthos-line);
     border-radius: 0.5rem;
     overflow: hidden;
   }
@@ -267,7 +251,7 @@
 
   details {
     margin: 0.9em 0;
-    border: 1px solid var(--line);
+    border: 1px solid var(--kynthos-line);
     border-radius: 0.5rem;
     padding: 0.4em 0.9em 0.2em;
   }
@@ -289,7 +273,7 @@
   .poll li {
     margin: 0.35em 0;
     padding: 0.4em 0.7em;
-    border: 1px solid var(--line);
+    border: 1px solid var(--kynthos-line);
     border-radius: 0.375rem;
   }
   .poll-title {
@@ -313,7 +297,7 @@
   }
   th,
   td {
-    border: 1px solid var(--line);
+    border: 1px solid var(--kynthos-line);
     padding: 0.4em 0.65em;
     text-align: left;
   }
@@ -326,7 +310,7 @@
   .footnotes {
     margin-top: 1.5em;
     padding-top: 0.5em;
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--kynthos-line);
     color: var(--fg-muted);
     font-size: 0.9em;
   }

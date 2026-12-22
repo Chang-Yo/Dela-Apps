@@ -1,6 +1,6 @@
 {
   "name": "@dela-apps/sjtu-academics",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "license": "GPL-3.0-or-later",
@@ -10,7 +10,7 @@
     "dev": "dela-app dev"
   },
   "dependencies": {
-    "@dela-agent/sdk": "4.9.0",
+    "@dela-agent/sdk": "4.10.0",
     "@modelcontextprotocol/sdk": "1.32.3",
     "cheerio": "1.2.0",
     "file-type": "22.3.0",

@@ -14,5 +14,11 @@
     "types": ["node", "react", "react-dom"],
     "lib": ["ES2023", "DOM", "DOM.Iterable"]
   },
-  "include": ["apps/**/*.ts", "apps/**/*.tsx", "scripts/**/*.ts"]
+  "include": [
+    "apps/**/*.ts",
+    "apps/**/*.tsx",
+    "scripts/**/*.ts",
+    "shared/**/*.ts",
+    "shared/**/*.tsx"
+  ]
 }

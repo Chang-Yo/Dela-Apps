@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { Button } from '@dela-agent/ui/button';
+import { Button } from '@kynthos/ui/Button';
 import type { MailConfigureInput } from '../contract';
-import { SegmentedControl } from '@dela-agent/ui/segmented-control';
-import { Input } from '@dela-agent/ui/input';
-import { Collapsible } from '@dela-agent/ui/collapsible';
-import { ErrorText } from '@dela-agent/ui/error-text';
+import { SegmentedControl } from '@kynthos/ui/SegmentedControl';
+import { Input } from '@kynthos/ui/Input';
+import { Collapsible, CollapsibleContent } from '@kynthos/ui/Collapsible';
+import { ErrorText } from '@kynthos/ui/ErrorText';
 import { mailPresets } from './presets';
 
 const OTHER = '其他邮箱';
@@ -71,13 +71,18 @@ export function MailAccountForm({
       }}
     >
       {mailPresets.length > 0 && (
-        <SegmentedControl className="w-full" onValueChange={setMode} options={modes} value={mode} />
+        <SegmentedControl
+          className="w-full"
+          onValueChange={setMode}
+          aria-label="邮箱类型"
+          options={modes.map((value) => ({ value, label: value }))}
+          value={mode}
+        />
       )}
       <label className="grid gap-2">
         <span className={label}>邮箱地址</span>
         <Input
           autoComplete="off"
-
           onChange={(event) => setAddress(event.target.value)}
           placeholder={preset ? `name@${preset.domain}` : 'name@example.com'}
           required
@@ -90,7 +95,6 @@ export function MailAccountForm({
           <span className={label}>密码</span>
           <Input
             autoComplete="current-password"
-
             onChange={(event) => setPassword(event.target.value)}
             placeholder={preset?.passwordHint ?? '邮箱密码或授权码'}
             required
@@ -99,7 +103,7 @@ export function MailAccountForm({
           />
         </label>
         <Collapsible open={!preset}>
-          <div className="grid gap-4 pt-4">
+          <CollapsibleContent className="grid gap-4 pt-4">
             <ServerRow
               host={imapHost}
               label={label}
@@ -121,7 +125,7 @@ export function MailAccountForm({
             <p className="text-xs leading-relaxed text-ink-3">
               收发信均使用 SSL/TLS。请核对服务器地址，登录时密码会发送给填写的服务器。
             </p>
-          </div>
+          </CollapsibleContent>
         </Collapsible>
       </div>
       {shownError && <ErrorText size="sm">{shownError}</ErrorText>}

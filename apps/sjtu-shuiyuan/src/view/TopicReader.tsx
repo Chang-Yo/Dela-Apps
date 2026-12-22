@@ -10,8 +10,8 @@ import {
   Quote,
   Reply,
 } from 'lucide-react';
-import { cn } from '@dela-agent/ui/lib/cn';
-import { Button } from '@dela-agent/ui/button';
+import { twMerge as cn } from 'tailwind-merge';
+import { Button } from '@kynthos/ui/Button';
 import { ShuiyuanTitle } from './shuiyuan-emoji';
 import { followTopicLink, leaveTopic, saveDraft, useShuiyuan, type Reading } from './store';
 import { avatarUrl, categoryOf, formatCount, formatListDate, tagColor } from './shuiyuan-format';
@@ -33,7 +33,7 @@ import { CategoryTag } from './TopicFeed';
 import { FloorCapsule, TopicTimeline } from './TopicTimeline';
 import { errorMessage } from './bridge';
 import type { ShuiyuanPost } from '../contract';
-import { Alert } from '@dela-agent/ui/alert';
+import { Alert } from '@kynthos/ui/Alert';
 
 const ReplyComposer = lazy(async () => ({
   default: (await import('./ReplyComposer')).ReplyComposer,
@@ -65,11 +65,13 @@ function PostActions({ post, canReply, onLike, onQuote, onReply }: PostActionsPr
   const likeCount = post.likeCount ?? 0;
   return (
     <footer className="mt-2.5 flex items-center justify-end gap-1 opacity-60 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 max-md:opacity-100">
-      <button
+      <Button
+        variant="ghost"
+        size="xs"
         aria-label={post.liked ? '已喜爱（取消需到水源网页端）' : '喜爱'}
         className={cn(
-          'flex h-7 items-center gap-1 rounded-control px-1.5 text-xs tabular-nums transition-colors hover:bg-hover',
-          post.liked ? 'cursor-default text-danger' : 'text-ink-3 hover:text-ink',
+          'px-1.5 tabular-nums',
+          post.liked ? 'cursor-default text-danger' : 'text-ink-3',
         )}
         disabled={post.liked}
         onClick={() => onLike(post.id, true)}
@@ -82,7 +84,7 @@ function PostActions({ post, canReply, onLike, onQuote, onReply }: PostActionsPr
           strokeWidth={1.8}
         />
         {likeCount > 0 ? likeCount : null}
-      </button>
+      </Button>
       {canReply ? (
         <>
           <Button
@@ -462,22 +464,23 @@ export function TopicReader({ reading }: { reading: Reading }) {
                         </span>
                       ) : null}
                       {post.replyToPostNumber ? (
-                        <button
+                        <Button
+                          variant="ghost"
+                          size="2xs"
                           aria-label={`跳到第 ${post.replyToPostNumber} 楼`}
-                          className="flex min-w-0 items-center gap-1 rounded px-1 py-0.5 text-xs text-ink-3 transition-colors hover:bg-hover hover:text-ink"
+                          className="min-w-0 px-1 text-ink-3 [&_[data-slot=button-content]]:min-w-0"
                           onClick={() => void jumpToPost(post.replyToPostNumber!)}
                           title={
                             repliedTo
                               ? `回复 @${repliedTo.username} · 第 ${post.replyToPostNumber} 楼，点击跳转`
                               : `回复第 ${post.replyToPostNumber} 楼，点击跳转`
                           }
-                          type="button"
                         >
                           <CornerUpLeft aria-hidden="true" className="size-3 shrink-0" />
                           <span className="truncate">
                             {repliedTo ? repliedTo.username : `第 ${post.replyToPostNumber} 楼`}
                           </span>
-                        </button>
+                        </Button>
                       ) : null}
                       <span className="ml-auto shrink-0 text-xs tabular-nums text-ink-3">
                         第 {post.postNumber} 楼 · {formatListDate(post.createdAt)}

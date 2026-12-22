@@ -1,15 +1,9 @@
+import { Item } from '@kynthos/ui/Item';
 import { errorMessage } from './bridge';
-import { Button } from '@dela-agent/ui/button';
-import { EmptyState } from '@dela-agent/ui/empty-state';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@dela-agent/ui/select';
-import { Skeleton } from '@dela-agent/ui/skeleton';
-import { cn } from '@dela-agent/ui/lib/cn';
+import { Button } from '@kynthos/ui/Button';
+import { EmptyState } from '@kynthos/ui/EmptyState';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@kynthos/ui/Select';
+import { Skeleton } from '@kynthos/ui/Skeleton';
 import type { ClassroomVideo, VideoCourse } from '../contract';
 import { lectureMeta, lectureTitle } from './player-format';
 import { useClassroom } from './store';
@@ -82,23 +76,13 @@ function VideoRow({ course, video }: { course: VideoCourse; video: ClassroomVide
   const selectVideo = useClassroom((state) => state.selectVideo);
 
   return (
-    <div
-      className={cn(
-        'flex items-center rounded-chip px-2 transition-colors duration-base',
-        selected ? 'bg-selected' : 'hover:bg-hover-strong',
-      )}
-    >
-      <button
-        aria-current={selected ? 'true' : undefined}
-        className="flex min-w-0 flex-1 flex-col gap-0.5 py-1.5 text-left"
-        onClick={() => selectVideo(course.id, video.id)}
-        type="button"
-      >
-        <span className={cn('truncate text-sm', selected ? 'font-medium text-ink' : 'text-ink-2')}>
-          {lectureTitle(video)}
-        </span>
-        <span className="truncate text-xs tabular-nums text-ink-3">{lectureMeta(video)}</span>
-      </button>
-    </div>
+    <Item
+      className="px-2 py-1.5"
+      isSelected={selected}
+      label={lectureTitle(video)}
+      description={lectureMeta(video)}
+      descriptionLines={1}
+      onClick={() => selectVideo(course.id, video.id)}
+    />
   );
 }

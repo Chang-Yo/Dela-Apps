@@ -1,12 +1,12 @@
 import { ready } from '@dela-agent/sdk/client';
 // 侧栏下载任务面板：环形进度 + 名称与字节摘要；进行中可取消、完成可打开位置。
 import { useState } from 'react';
-import { Check, Download, FolderOpen, X } from 'lucide-react';
-import { ProgressRing } from '@dela-agent/ui/progress-ring';
-import { Button } from '@dela-agent/ui/button';
-import { EmptyState } from '@dela-agent/ui/empty-state';
-import { Popover, PopoverContent, PopoverTrigger } from '@dela-agent/ui/popover';
-import { formatBytes } from '@dela-agent/ui/lib/format-bytes';
+import { Download, FolderOpen, X } from 'lucide-react';
+import { ProgressRing } from '@kynthos/ui/ProgressRing';
+import { Button } from '@kynthos/ui/Button';
+import { EmptyState } from '@kynthos/ui/EmptyState';
+import { Popover, PopoverContent, PopoverTrigger } from '@kynthos/ui/Popover';
+import { formatBytes } from '../../../../shared/format-bytes';
 import type { VideoDownload } from '../contract';
 import { classroomClient, useDownloads } from './use-classroom';
 
@@ -18,25 +18,23 @@ export function DownloadsPanel() {
   return (
     <Popover onOpenChange={setOpen} open={open}>
       <PopoverTrigger asChild>
-        <span className="relative inline-flex">
-          <Button
-            aria-label={`下载任务，${activeCount} 个进行中`}
-            className="hover:bg-hover-strong"
-            size="icon-xs"
-            title="下载任务"
-            variant="ghost"
-          >
-            <Download />
-          </Button>
+        <Button
+          aria-label={`下载任务，${activeCount} 个进行中`}
+          className="hover:bg-hover-strong"
+          size="icon-xs"
+          title="下载任务"
+          variant="ghost"
+        >
+          <Download />
           {activeCount > 0 && (
             <span
               aria-hidden
               className="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-accent"
             />
           )}
-        </span>
+        </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80">
+      <PopoverContent label="下载任务" padding={1} align="end" className="w-80">
         <p className="px-2 pb-1 pt-1.5 text-xs font-medium text-ink-3">
           下载任务{activeCount > 0 ? ` · ${activeCount} 个进行中` : ''}
         </p>
@@ -71,7 +69,7 @@ function ringTone(state: VideoDownload['state']) {
   if (state === 'progressing') return { tone: 'accent', label: '下载中' } as const;
   if (state === 'completed') return { tone: 'success', label: '已完成' } as const;
   if (state === 'interrupted') return { tone: 'danger', label: '已中断' } as const;
-  return { tone: 'neutral', label: '已取消' } as const;
+  return { tone: 'warning', label: '已取消' } as const;
 }
 
 function DownloadRow({
@@ -104,13 +102,14 @@ function DownloadRow({
 
   return (
     <div className="flex items-center gap-2.5 rounded-chip px-2 py-2">
-      <ProgressRing progress={progress} size={28} tone={tone}>
-        {download.state === 'progressing' ? (
-          <span className="text-xs">{percent}%</span>
-        ) : download.state === 'completed' ? (
-          <Check aria-hidden className="size-3" />
-        ) : null}
-      </ProgressRing>
+      <ProgressRing
+        value={percent}
+        size="sm"
+        label={label}
+        tone={tone}
+        indeterminate={download.state === 'progressing' && !download.total}
+        showValue={download.state === 'progressing'}
+      />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="truncate text-sm text-ink">{download.name}</span>
         <span className="truncate text-xs tabular-nums text-ink-3">

@@ -6,7 +6,7 @@ import {
   type QueryClient,
 } from '@tanstack/react-query';
 import { shuiyuanClient, errorMessage } from './bridge';
-import { showToast } from '@dela-agent/ui/toast';
+import { showToast } from '../../../../shared/feedback';
 import {
   type ShuiyuanFeed,
   type ShuiyuanNotificationItem,
@@ -27,7 +27,7 @@ export function useShuiyuanState() {
         return await shuiyuanClient.state();
       } catch (error) {
         showToast({
-          variant: 'error',
+          tone: 'danger',
           title: '水源状态加载失败',
           description: errorMessage(error),
         });
@@ -118,7 +118,7 @@ export function useMarkNotificationsRead() {
       void queryClient.invalidateQueries({ queryKey: ['shuiyuan', 'counts'] });
     } catch (error) {
       void queryClient.invalidateQueries({ queryKey: key });
-      showToast({ variant: 'error', title: '全部标为已读失败', description: errorMessage(error) });
+      showToast({ tone: 'danger', title: '全部标为已读失败', description: errorMessage(error) });
     }
   };
 }
@@ -127,7 +127,7 @@ export function openPost(postId: number): void {
   void shuiyuanClient.locatePost(postId).then(
     (link) => openTopic(link.topicId, link.postNumber),
     (error: unknown) =>
-      showToast({ variant: 'error', title: '打开帖子失败', description: errorMessage(error) }),
+      showToast({ tone: 'danger', title: '打开帖子失败', description: errorMessage(error) }),
   );
 }
 
@@ -220,7 +220,7 @@ export async function loadMorePosts(
         : current,
     );
   } catch (error) {
-    showToast({ variant: 'error', title: '加载更多失败', description: errorMessage(error) });
+    showToast({ tone: 'danger', title: '加载更多失败', description: errorMessage(error) });
   }
 }
 
@@ -234,7 +234,7 @@ export async function loadPostWindow(
     const detail = await shuiyuanClient.topic({ id: reading.topicId, postNumber });
     updateTopic(queryClient, reading, () => detail);
   } catch (error) {
-    showToast({ variant: 'error', title: '跳转楼层失败', description: errorMessage(error) });
+    showToast({ tone: 'danger', title: '跳转楼层失败', description: errorMessage(error) });
   }
 }
 
@@ -274,7 +274,7 @@ export async function setPostLiked(
   try {
     await shuiyuanClient.setLiked({ postId, liked });
   } catch (error) {
-    showToast({ variant: 'error', title: '点赞失败', description: errorMessage(error) });
+    showToast({ tone: 'danger', title: '点赞失败', description: errorMessage(error) });
     replace(before);
   }
 }
@@ -294,7 +294,7 @@ export function useToggleBookmark() {
       apply(await shuiyuanClient.setBookmarked({ topicId, on: !current }));
       void queryClient.invalidateQueries({ queryKey: ['shuiyuan', 'bookmarks'] });
     } catch (error) {
-      showToast({ variant: 'error', title: '收藏失败', description: errorMessage(error) });
+      showToast({ tone: 'danger', title: '收藏失败', description: errorMessage(error) });
       apply(current);
     }
   };

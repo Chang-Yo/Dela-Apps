@@ -46,6 +46,8 @@ it('connects a preset account with the preset servers only when the address is o
   await act(async () =>
     root.render(<MailAccountForm error={null} onSubmit={onSubmit} busy={false} />),
   );
+  expect(container.querySelector('[aria-label="IMAP 服务器地址"]')).toBeNull();
+  expect(container.querySelector('[aria-label="SMTP 服务器地址"]')).toBeNull();
   await fill('input[type=email]', 'me@example.com');
   await fill('input[type=password]', 'pw');
   await submit();

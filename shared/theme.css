@@ -1,0 +1,96 @@
+@layer theme, base, kynthos, components, utilities;
+@import 'tailwindcss';
+@import '@kynthos/ui/kynthos.css';
+@source './';
+
+/* 页面布局保留 Tailwind 工具类，控件与页面共用 Kynthos 主题。 */
+@theme inline {
+  --font-sans: var(--kynthos-font-sans);
+  --font-mono: var(--kynthos-font-mono);
+  --color-surface: var(--kynthos-surface);
+  --color-inset: var(--kynthos-inset);
+  --color-ink: var(--kynthos-ink);
+  --color-ink-2: var(--kynthos-ink-2);
+  --color-ink-3: var(--kynthos-ink-3);
+  --color-hover: var(--kynthos-hover);
+  --color-hover-strong: var(--kynthos-hover-strong);
+  --color-selected: var(--kynthos-hover-strong);
+  --color-fill: var(--kynthos-hover-strong);
+  --color-line: var(--kynthos-line);
+  --color-line-strong: var(--kynthos-line-strong);
+  --color-accent: var(--kynthos-accent);
+  --color-accent-ink: var(--kynthos-accent-ink);
+  --color-accent-tint: var(--kynthos-accent-tint);
+  --color-success: var(--kynthos-success-ink);
+  --color-warning: var(--kynthos-warning-ink);
+  --color-danger: var(--kynthos-danger-ink);
+  --color-media: var(--kynthos-media);
+  --color-on-media: var(--kynthos-on-media);
+  --radius-chip: var(--kynthos-radius-chip);
+  --radius-control: var(--kynthos-radius-control);
+  --radius-card: var(--kynthos-radius-card);
+  --radius-window: var(--kynthos-radius-window);
+  --shadow-hairline: var(--kynthos-shadow-hairline);
+  --shadow-card: var(--kynthos-shadow-card);
+  --shadow-overlay: var(--kynthos-shadow-overlay);
+  --shadow-focus: var(--kynthos-shadow-focus);
+  --z-index-drawer: var(--kynthos-z-drawer);
+  --transition-duration-base: var(--kynthos-duration-base);
+  --animate-fade-in: app-fade var(--kynthos-duration-base) ease-out;
+  --animate-drawer-right: app-drawer var(--kynthos-duration-slow) var(--kynthos-ease-out-strong);
+  --animate-sheet-up: app-sheet var(--kynthos-duration-slow) var(--kynthos-ease-out-strong);
+}
+
+@keyframes app-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes app-drawer {
+  from {
+    opacity: 0;
+    translate: 1.5rem 0;
+  }
+}
+@keyframes app-sheet {
+  from {
+    opacity: 0;
+    translate: 0 1.5rem;
+  }
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+  }
+  body {
+    background: var(--kynthos-surface);
+    color: var(--kynthos-ink);
+    font-family: var(--kynthos-font-sans);
+  }
+  button:enabled {
+    cursor: pointer;
+  }
+}
+
+@layer components {
+  /* Lucide 默认 24px，跟随 Kynthos 的按钮和菜单尺寸。 */
+  :is(.kynthos-button, [role^='menuitem'])
+    svg.lucide[width='24'][height='24']:not([class*='size-']) {
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+    pointer-events: none;
+  }
+
+  .kynthos-button:is([data-size='icon-xs'], [data-size='icon-2xs'])
+    svg.lucide[width='24'][height='24']:not([class*='size-']) {
+    width: 0.875rem;
+    height: 0.875rem;
+  }
+}

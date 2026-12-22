@@ -1,16 +1,17 @@
+import { Item } from '@kynthos/ui/Item';
 import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Download, ExternalLink, Paperclip } from 'lucide-react';
 import { jwcClient, errorMessage, openExternal } from './client';
-import { showToast } from '@dela-agent/ui/toast';
-import { Button } from '@dela-agent/ui/button';
+import { showToast } from '../../../../shared/feedback';
+import { Button } from '@kynthos/ui/Button';
 import { NoticeBody } from './NoticeBody';
-import { Input } from '@dela-agent/ui/input';
+import { Input } from '@kynthos/ui/Input';
 import { type JwcNotice } from '../contract';
-import { ErrorText } from '@dela-agent/ui/error-text';
-import { Spinner } from '@dela-agent/ui/spinner';
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@dela-agent/ui/dialog';
-import { Field } from '@dela-agent/ui/field';
+import { ErrorText } from '@kynthos/ui/ErrorText';
+import { Spinner } from '@kynthos/ui/Spinner';
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@kynthos/ui/Dialog';
+import { Field } from '@kynthos/ui/Field';
 
 export function JwcNoticeView({ noticeId, back }: { noticeId: string; back: () => void }) {
   const query = useQuery({
@@ -56,16 +57,17 @@ export function JwcNoticeView({ noticeId, back }: { noticeId: string; back: () =
           {notice && notice.attachments.length > 0 && (
             <>
               <span aria-hidden="true">·</span>
-              <button
-                type="button"
-                className="inline-flex items-center gap-1 rounded-chip outline-none transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+              <Button
+                variant="ghost"
+                size="2xs"
+                className="px-1 text-ink-3"
                 onClick={() =>
                   attachmentsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
                 }
               >
                 <Paperclip className="size-3.5" />
                 {notice.attachments.length} 个附件
-              </button>
+              </Button>
             </>
           )}
         </p>
@@ -95,17 +97,19 @@ export function JwcNoticeView({ noticeId, back }: { noticeId: string; back: () =
               <ul className="-mx-2 mt-1">
                 {notice.attachments.map((file) => (
                   <li key={file.id}>
-                    <button
-                      type="button"
-                      className="group flex w-full items-start gap-2 rounded-control px-2 py-1.5 text-left text-sm text-ink-2 outline-none transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+                    <Item
                       onClick={() => setAttachment(file)}
-                    >
-                      <Paperclip className="mt-0.5 size-3.5 shrink-0 text-ink-3" />
-                      <span className="min-w-0 flex-1 break-words group-hover:underline group-hover:underline-offset-2">
-                        {file.name}
-                      </span>
-                      <Download className="mt-0.5 size-3.5 shrink-0 text-ink-3 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
-                    </button>
+                      className="group px-2 py-1.5"
+                      label={
+                        <span className="flex items-start gap-2 text-ink-2">
+                          <Paperclip className="mt-0.5 size-3.5 shrink-0 text-ink-3" />
+                          <span className="min-w-0 flex-1 break-words group-hover:underline group-hover:underline-offset-2">
+                            {file.name}
+                          </span>
+                          <Download className="mt-0.5 size-3.5 shrink-0 text-ink-3 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100" />
+                        </span>
+                      }
+                    />
                   </li>
                 ))}
               </ul>
@@ -160,7 +164,7 @@ function AttachmentDownload({
         setError('验证码不正确或已过期，请重新输入');
         nextCaptcha();
       } else if (result.status === 'saved') {
-        showToast({ variant: 'success', title: '附件已保存' });
+        showToast({ tone: 'success', title: '附件已保存' });
         setCode('');
         onClose();
       } else nextCaptcha();
@@ -179,7 +183,7 @@ function AttachmentDownload({
         if (!open && !pending) onClose();
       }}
     >
-      <DialogContent size="sm">
+      <DialogContent closeLabel="关闭" className="max-w-sm">
         <DialogTitle>下载附件</DialogTitle>
         <DialogDescription className="break-words">{attachment.name}</DialogDescription>
         <div role="form" className="mt-4 flex flex-col gap-3">

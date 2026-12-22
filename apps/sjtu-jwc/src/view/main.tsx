@@ -1,17 +1,19 @@
+import { Item } from '@kynthos/ui/Item';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ready } from '@dela-agent/sdk/client';
-import { Button } from '@dela-agent/ui/button';
-import { SearchInput } from '@dela-agent/ui/search-input';
-import { Toaster, showToast } from '@dela-agent/ui/toast';
-import { EmptyState } from '@dela-agent/ui/empty-state';
-import { Alert } from '@dela-agent/ui/alert';
+import { Button } from '@kynthos/ui/Button';
+import { SearchInput } from '@kynthos/ui/SearchInput';
+import { Toaster, showToast } from '../../../../shared/feedback';
+import { EmptyState } from '@kynthos/ui/EmptyState';
+import { Alert } from '@kynthos/ui/Alert';
 import { CheckCheck, RefreshCw } from 'lucide-react';
 import { z } from 'zod';
 import { noticeId, filterNotices } from '../contract';
 import { JwcNoticeView } from './JwcNoticeView';
 import { jwcClient, errorMessage } from './client';
+import { applyTheme } from '../../../../shared/theme';
 import './style.css';
 
 const key = ['jwc', 'list'];
@@ -38,7 +40,7 @@ function Notices({ initial }: { initial: string | null }) {
     try {
       client.setQueryData(key, await jwcClient.list(true));
     } catch (error) {
-      showToast({ variant: 'error', title: '刷新通知失败', description: errorMessage(error) });
+      showToast({ tone: 'danger', title: '刷新通知失败', description: errorMessage(error) });
     } finally {
       setRefreshing(false);
     }
@@ -48,7 +50,7 @@ function Notices({ initial }: { initial: string | null }) {
     try {
       await jwcClient.read(id);
     } catch (error) {
-      showToast({ variant: 'error', title: '标记已读失败', description: errorMessage(error) });
+      showToast({ tone: 'danger', title: '标记已读失败', description: errorMessage(error) });
     }
   };
   const items = filterNotices(query.data ?? [], text);
@@ -103,21 +105,22 @@ function Notices({ initial }: { initial: string | null }) {
           ) : null}
           <ul className="divide-y divide-line">
             {items.map((item) => (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  className="flex w-full items-start gap-3 rounded-control px-2 py-4 text-left hover:bg-hover"
-                  onClick={() => void read(item.id)}
-                >
-                  <span
-                    className={
-                      'mt-2 size-1.5 shrink-0 rounded-full ' +
-                      (item.readAt ? 'bg-transparent' : 'bg-accent')
-                    }
-                    aria-label={item.readAt ? '已读' : '未读'}
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <Item
+                as="li"
+                key={item.id}
+                density="spacious"
+                align="start"
+                onClick={() => void read(item.id)}
+                label={
+                  <span className="flex items-start gap-3">
+                    <span
+                      className={
+                        'mt-2 size-1.5 shrink-0 rounded-full ' +
+                        (item.readAt ? 'bg-transparent' : 'bg-accent')
+                      }
+                      aria-label={item.readAt ? '已读' : '未读'}
+                    />
+                    <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                       <span className={item.readAt ? 'font-medium text-ink-2' : 'font-semibold'}>
                         {item.title}
                       </span>
@@ -128,14 +131,16 @@ function Notices({ initial }: { initial: string | null }) {
                         {date.format(new Date(item.createdAt))}
                       </time>
                     </span>
-                    {item.body ? (
-                      <span className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-ink-3">
-                        {item.body}
-                      </span>
-                    ) : null}
                   </span>
-                </button>
-              </li>
+                }
+                description={
+                  item.body && (
+                    <span className="mt-1.5 ml-4.5 line-clamp-2 text-sm leading-relaxed">
+                      {item.body}
+                    </span>
+                  )
+                }
+              />
             ))}
           </ul>
         </div>
@@ -148,10 +153,7 @@ void ready.then(({ params, backend }) => {
     defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
   });
   const target = z.object({ noticeId }).safeParse(params);
-  const media = matchMedia('(prefers-color-scheme: dark)');
-  const theme = () => document.documentElement.classList.toggle('dark', media.matches);
-  theme();
-  media.addEventListener('change', theme);
+  applyTheme();
   backend.subscribe('notices', (items) => client.setQueryData(key, items));
   createRoot(document.getElementById('root')!).render(
     <StrictMode>

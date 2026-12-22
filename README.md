@@ -1,6 +1,6 @@
 # Dela Apps
 
-[Dela v4.9](https://github.com/Chang-Yo/Dela/pull/445) 的独立应用。在桌面端按需安装。没有安装任何应用时，编辑器和 Agent 仍可独立工作。
+[Dela v4.10](https://github.com/Chang-Yo/Dela/pull/445) 的独立应用。在桌面端按需安装。没有安装任何应用时，编辑器和 Agent 仍可独立工作。
 
 ## 安装
 
@@ -40,7 +40,9 @@ npm run pack
 
 ## 维护本仓库
 
-按 `.node-version` 与 `package.json` 安装 Node.js 和 pnpm。SDK、UI 和验签宿主来自 npm。
+按 `.node-version` 与 `package.json` 安装 Node.js 和 pnpm。应用直接从 npm 引用 `@dela-agent/sdk` 和 `@kynthos/ui`，离线验签使用 `@dela-agent/app-host`。
+
+九个页面按组件子路径导入 Kynthos。`shared/theme.css` 统一页面颜色和控件样式，`shared/theme.ts` 跟随系统切换深浅色。单独调试一个页面时，在仓库根目录执行 `pnpm --filter @dela-apps/sjtu-classroom run build`，替换为相应的应用名即可。
 
 ```sh
 pnpm install --frozen-lockfile
@@ -48,7 +50,7 @@ pnpm check
 pnpm run pack
 ```
 
-`pnpm check` 执行格式、静态检查、类型检查、单元测试和构建，再用临时密钥签名、安装并离线列举 MCP 工具。`pnpm run pack` 用同一把本机开发密钥给所有包签名，产物在 `artifacts/`。请单独备份 `~/.dela-dev/keys/` 下的私钥。自行签名的包不能覆盖官方同名应用，也不能借用另一发布者的校园连接。
+`pnpm check` 执行格式、静态检查、类型检查、单元测试和构建，再用临时密钥签名、检查页面包内的 `dist/kynthos-license.txt`、安装并离线列举 MCP 工具。`pnpm run pack` 用同一把本机开发密钥给所有包签名，产物在 `artifacts/`。请单独备份 `~/.dela-dev/keys/` 下的私钥。自行签名的包不能覆盖官方同名应用，也不能借用另一发布者的校园连接。
 
 调试课堂视频可在构建后执行 `pnpm --filter @dela-apps/sjtu-classroom run dev --executable <Dela可执行文件>`。使用 Electron 源码调试时再传 `--app <已构建的桌面工程目录>`。请使用隔离的开发配置。
 

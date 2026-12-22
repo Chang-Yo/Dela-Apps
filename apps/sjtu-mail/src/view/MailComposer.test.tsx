@@ -11,7 +11,7 @@ vi.mock('@dela-agent/sdk/client', () => ({
     backend: { call: (method: string, input: unknown) => api[method]!(input) },
   }),
 }));
-vi.mock('@dela-agent/ui/toast', () => ({ showToast: vi.fn() }));
+vi.mock('../../../../shared/feedback', () => ({ showToast: vi.fn() }));
 import { MailComposer } from './MailComposer';
 
 let container: HTMLDivElement;

@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import DOMPurify from 'dompurify';
 import { ready } from '@dela-agent/sdk/client';
-import { Button } from '@dela-agent/ui/button';
-import { showToast } from '@dela-agent/ui/toast';
+import { Button } from '@kynthos/ui/Button';
+import { showToast } from '../../../../shared/feedback';
 
 const embeddedImage = /^data:image\/(?:png|jpeg|jpg|gif|bmp|webp);base64,[A-Za-z0-9+/=\r\n]+$/i;
 
@@ -72,7 +72,7 @@ export function cleanMailHtml(html: string): DocumentFragment {
     link.addEventListener('click', () => {
       void ready
         .then((api) => api.host.workbench.openExternal(url.href))
-        .catch(() => showToast({ title: '链接未打开', variant: 'error' }));
+        .catch(() => showToast({ title: '链接未打开', tone: 'danger' }));
     });
     anchor.replaceWith(link);
   }
@@ -87,11 +87,11 @@ function MailHtml({ html, fit }: { html: string; fit: boolean }) {
     style.textContent = `
       :host { display:block; overflow:auto; overflow-wrap:anywhere; color:inherit; }
       img { max-width:100%; height:auto; }
-      blockquote { border-left:2px solid var(--line); margin:1em 0; padding-left:1em; color:var(--ink-2); }
-      button { all:unset; cursor:pointer; color:var(--accent-ink); text-decoration:underline; }
+      blockquote { border-left:2px solid var(--kynthos-line); margin:1em 0; padding-left:1em; color:var(--kynthos-ink-2); }
+      button { all:unset; cursor:pointer; color:var(--kynthos-accent-ink); text-decoration:underline; }
       button:focus-visible { outline:2px solid currentColor; }
       table { border-collapse:collapse; ${fit ? 'table-layout:fixed;width:100%;' : ''} }
-      td,th { border:1px solid var(--line); padding:.4em .6em; }
+      td,th { border:1px solid var(--kynthos-line); padding:.4em .6em; }
       pre { white-space:${fit ? 'pre-wrap' : 'pre'}; }
       p { margin:.65em 0; }
     `;

@@ -1,18 +1,16 @@
 import type { PageContext } from '@dela-agent/sdk/client';
-import { Button } from '@dela-agent/ui/button';
+import { Button } from '@kynthos/ui/Button';
 import {
   Dialog,
   DialogHeader,
   DialogTitle,
   DialogDescription,
   DialogContent,
-  DialogClose,
-  DialogFooter,
-} from '@dela-agent/ui/dialog';
-import { EmptyState } from '@dela-agent/ui/empty-state';
-import { Input } from '@dela-agent/ui/input';
-import { PanelHeader } from '@dela-agent/ui/panel-header';
-import { SegmentedControl } from '@dela-agent/ui/segmented-control';
+} from '@kynthos/ui/Dialog';
+import { EmptyState } from '@kynthos/ui/EmptyState';
+import { Input } from '@kynthos/ui/Input';
+import { PanelHeader } from '@kynthos/ui/PanelHeader';
+import { SegmentedControl } from '@kynthos/ui/SegmentedControl';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   BookOpen,
@@ -60,10 +58,12 @@ export function JCourseView({ api }: { api: PageContext }) {
       <main className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto grid max-w-4xl gap-5 px-4 py-5 sm:px-8">
           <SegmentedControl
-            options={sections}
-            labels={labels}
+            options={sections.map((value) => ({ value, label: labels[value] }))}
             value={section}
-            onValueChange={setSection}
+            onValueChange={(value) => {
+              const next = sections.find((option) => option === value);
+              if (next) setSection(next);
+            }}
             className="max-w-full justify-self-start"
             aria-label="查询内容"
           />
@@ -85,10 +85,9 @@ export function JCourseView({ api }: { api: PageContext }) {
         </div>
       </main>
       <Dialog open={manage} onOpenChange={setManage}>
-        <DialogContent size="sm" scroll>
+        <DialogContent closeLabel="关闭" className="max-w-sm">
           <DialogHeader>
             <DialogTitle>管理选课社区连接</DialogTitle>
-            <DialogClose />
           </DialogHeader>
           <DialogDescription className="mb-4">
             社区密钥仅用于选课社区，官方课程信息通过校园账号查询。
@@ -306,10 +305,9 @@ function CourseDialog({
         if (!visible) close();
       }}
     >
-      <DialogContent size="lg" scroll>
+      <DialogContent closeLabel="关闭" className="max-w-2xl">
         <DialogHeader>
           <DialogTitle>{course.name}</DialogTitle>
-          <DialogClose />
         </DialogHeader>
         <DialogDescription>
           {[course.code, course.metadata, course.rating].filter(Boolean).join(' · ')}
@@ -342,12 +340,12 @@ function CourseDialog({
           </>
         )}
         {course.id && (
-          <DialogFooter>
+          <footer className="mt-6 flex flex-wrap justify-end gap-2">
             <Button variant="outline" size="sm" onClick={() => open.mutate()}>
               前往选课社区
               <ExternalLink />
             </Button>
-          </DialogFooter>
+          </footer>
         )}
       </DialogContent>
     </Dialog>

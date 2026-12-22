@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ready } from '@dela-agent/sdk/client';
 import type { Snapshot, TimetableResult } from '../contract';
@@ -30,4 +31,13 @@ export async function connectAndSyncTimetable(semester?: string): Promise<string
   } catch (error) {
     return errorMessage(error);
   }
+}
+
+export function useNow(interval: number) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), interval);
+    return () => window.clearInterval(timer);
+  }, [interval]);
+  return now;
 }

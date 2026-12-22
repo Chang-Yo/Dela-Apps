@@ -11,9 +11,10 @@ import {
   Video,
 } from 'lucide-react';
 import { ready, type PageContext } from '@dela-agent/sdk/client';
-import { Button } from '@dela-agent/ui/button';
-import { Spinner } from '@dela-agent/ui/spinner';
-import { PanelHeader } from '@dela-agent/ui/panel-header';
+import { Button } from '@kynthos/ui/Button';
+import { Spinner } from '@kynthos/ui/Spinner';
+import { PanelHeader } from '@kynthos/ui/PanelHeader';
+import { applyTheme } from '../../../../shared/theme';
 import './style.css';
 
 const services = [
@@ -65,7 +66,7 @@ function Campus({ api, initial }: { api: PageContext; initial: State | null }) {
             <Button
               onClick={() => void submit()}
               disabled={busy}
-              variant={state?.connected ? 'secondary' : 'default'}
+              variant={state?.connected ? 'secondary' : 'primary'}
             >
               {busy ? <Spinner /> : state?.connected ? <LogOut /> : <LogIn />}
               {busy
@@ -107,10 +108,7 @@ function Campus({ api, initial }: { api: PageContext; initial: State | null }) {
 }
 
 void ready.then(async (api) => {
-  const theme = matchMedia('(prefers-color-scheme: dark)');
-  const update = () => document.documentElement.classList.toggle('dark', theme.matches);
-  update();
-  theme.addEventListener('change', update);
+  applyTheme();
   const initial = await api.backend.call<State>('state').catch(() => null);
   createRoot(document.getElementById('root')!).render(<Campus api={api} initial={initial} />);
 });

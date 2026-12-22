@@ -1,7 +1,8 @@
+import { Input } from '@kynthos/ui/Input';
 import { useState } from 'react';
 import { Slider as SliderPrimitive } from 'radix-ui';
 import { ArrowDownToLine, ArrowUpToLine, Lock, Reply } from 'lucide-react';
-import { Button } from '@dela-agent/ui/button';
+import { Button } from '@kynthos/ui/Button';
 
 type TopicTimelineProps = {
   current: number;
@@ -46,10 +47,11 @@ function FloorField({
   const [editing, setEditing] = useState(false);
   if (editing) {
     return (
-      <input
+      <Input
+        size="sm"
         aria-label="跳到楼层"
         autoFocus
-        className="h-7 w-16 rounded-control bg-surface px-1.5 text-xs tabular-nums text-ink shadow-focus outline-none"
+        className="w-16 px-1.5 tabular-nums"
         defaultValue={value}
         inputMode="numeric"
         onBlur={() => setEditing(false)}

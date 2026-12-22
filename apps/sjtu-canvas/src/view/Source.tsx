@@ -1,8 +1,8 @@
 import type { PageContext } from '@dela-agent/sdk/client';
 import type { HostFile } from '@dela-agent/sdk';
-import { Button } from '@dela-agent/ui/button';
-import { EmptyState } from '@dela-agent/ui/empty-state';
-import { showToast } from '@dela-agent/ui/toast';
+import { Button } from '@kynthos/ui/Button';
+import { EmptyState } from '@kynthos/ui/EmptyState';
+import { showToast } from '../../../../shared/feedback';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import DOMPurify from 'dompurify';
 import { ArrowUpRight, Download, FileText, FolderOpen, SquareArrowOutUpRight } from 'lucide-react';
@@ -74,7 +74,7 @@ function Body({ text, url, open }: { text: string; url?: string; open: (url: str
         const href = anchor.getAttribute('href');
         const link = href ? URL.parse(href, url || 'https://oc.sjtu.edu.cn') : null;
         if (link?.protocol === 'https:') open(link.href);
-        else showToast({ variant: 'warning', title: '仅支持打开 HTTPS 链接' });
+        else showToast({ tone: 'neutral', title: '仅支持打开 HTTPS 链接' });
       }}
     />
   );
@@ -98,7 +98,7 @@ export function Source({
   const save = useMutation({
     mutationFn: () => api.backend.call<HostFile | null>('export', sourceId),
     onSuccess: (result) => {
-      if (result) showToast({ variant: 'success', title: '已保存 ' + result.name });
+      if (result) showToast({ tone: 'success', title: '已保存 ' + result.name });
     },
   });
   const open = useMutation({

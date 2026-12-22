@@ -3,15 +3,9 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, RefreshCw, Download } from 'lucide-react';
 import { errorMessage } from './use-timetable';
-import { Button } from '@dela-agent/ui/button';
-import { useNow } from '@dela-agent/ui/hooks/use-now';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@dela-agent/ui/select';
+import { Button } from '@kynthos/ui/Button';
+import { useNow } from './use-timetable';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@kynthos/ui/Select';
 import { SemesterStartPicker } from './SemesterStartPicker';
 import { TimetableConnectCard } from './TimetableConnectCard';
 import { connectAndSyncTimetable, timetableClient, useTimetableState } from './use-timetable';
@@ -25,10 +19,10 @@ import {
   weekForDate,
   weekStartFor,
 } from './timetable-format';
-import { addDays, formatMonthDay, mondayOf } from '@dela-agent/ui/lib/dates';
-import { cn } from '@dela-agent/ui/lib/cn';
-import { showToast } from '@dela-agent/ui/toast';
-import { Alert } from '@dela-agent/ui/alert';
+import { addDays, formatMonthDay, mondayOf } from './calendar';
+import { twMerge as cn } from 'tailwind-merge';
+import { showToast } from '../../../../shared/feedback';
+import { Alert } from '@kynthos/ui/Alert';
 
 export function TimetableView() {
   const queryClient = useQueryClient();
@@ -68,7 +62,7 @@ export function TimetableView() {
     const connect = async () => {
       const failure = await connectAndSyncTimetable(state?.semester);
       if (failure) {
-        showToast({ variant: 'error', title: '登录同步失败', description: failure });
+        showToast({ tone: 'danger', title: '登录同步失败', description: failure });
         return;
       }
       await reload();
@@ -83,18 +77,18 @@ export function TimetableView() {
       const result = await timetableClient.exportCalendar(state.semester);
       if (result.name)
         showToast({
-          variant: 'success',
+          tone: 'success',
           title: '已导出 ' + result.total + ' 节课',
           description: result.name,
         });
       if (result.warnings.length)
         showToast({
-          variant: 'error',
+          tone: 'danger',
           title: '部分课程缺少上课时间，未导出',
           description: result.warnings.join('、'),
         });
     } catch (error) {
-      showToast({ variant: 'error', title: '日历导出失败', description: errorMessage(error) });
+      showToast({ tone: 'danger', title: '日历导出失败', description: errorMessage(error) });
     } finally {
       setBusy(false);
     }

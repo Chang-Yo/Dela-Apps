@@ -1,5 +1,5 @@
 import { ready } from '@dela-agent/sdk/client';
-import { showToast } from '@dela-agent/ui/toast';
+import { showToast } from '../../../../shared/feedback';
 import type { JwcNotice, JwcSummary } from '../contract';
 
 export const errorMessage = (reason: unknown) =>
@@ -21,6 +21,6 @@ export async function openExternal(url: string) {
   try {
     await (await ready).host.workbench.openExternal(url);
   } catch (error) {
-    showToast({ variant: 'error', title: '无法打开链接', description: errorMessage(error) });
+    showToast({ tone: 'danger', title: '无法打开链接', description: errorMessage(error) });
   }
 }

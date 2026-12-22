@@ -2,13 +2,13 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ready } from '@dela-agent/sdk/client';
-import { Lightbox } from '@dela-agent/ui/lightbox';
-import { Toaster } from '@dela-agent/ui/toast';
+import { Toaster } from '../../../../shared/feedback';
 import { z } from 'zod';
 import type { ShuiyuanNotificationItem } from '../contract';
 import { openTopic, restoreReadMarks } from './store';
 import { openPost } from './use-shuiyuan';
 import { ShuiyuanView } from './ShuiyuanView';
+import { applyTheme } from '../../../../shared/theme';
 import './style.css';
 
 const id = z.int().positive();
@@ -20,10 +20,7 @@ const client = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
 });
 void ready.then(async ({ params, host, backend }) => {
-  const media = matchMedia('(prefers-color-scheme: dark)');
-  const theme = () => document.documentElement.classList.toggle('dark', media.matches);
-  theme();
-  media.addEventListener('change', theme);
+  applyTheme();
   await restoreReadMarks(host.storage);
   const location = target.safeParse(params);
   if (location.success) {
@@ -44,7 +41,6 @@ void ready.then(async ({ params, host, backend }) => {
       <QueryClientProvider client={client}>
         <ShuiyuanView />
         <Toaster />
-        <Lightbox />
       </QueryClientProvider>
     </StrictMode>,
   );

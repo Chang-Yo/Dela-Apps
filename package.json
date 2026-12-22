@@ -19,19 +19,23 @@
     "smoke": "node scripts/smoke.ts"
   },
   "devDependencies": {
+    "@dela-agent/app-host": "4.10.0",
+    "@dela-agent/sdk": "4.10.0",
+    "@kynthos/ui": "1.0.0",
+    "@tailwindcss/vite": "4.3.5",
     "@types/node": "24.19.5",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "jsdom": "30.1.3",
     "oxfmt": "0.82.0",
     "oxlint": "1.97.0",
-    "typescript": "7.0.2",
-    "vitest": "5.1.2",
-    "jsdom": "30.1.3",
-    "@tailwindcss/vite": "4.3.5",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "tailwindcss": "4.3.5",
+    "typescript": "7.0.2",
     "vite": "8.4.2",
-    "@vitejs/plugin-react": "6.3.1",
-    "@dela-agent/sdk": "4.9.0",
-    "@dela-agent/app-host": "4.9.0"
+    "vitest": "5.1.2",
+    "zustand": "5.1.0"
   }
 }

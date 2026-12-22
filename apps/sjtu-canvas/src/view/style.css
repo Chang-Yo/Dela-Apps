@@ -1,27 +1,11 @@
-@import 'tailwindcss';
-@import '@dela-agent/ui/tokens.css';
-@import '@dela-agent/ui/base.css';
+@import '../../../../shared/theme.css';
 @source './';
-@layer base {
-  html,
-  body,
-  #root {
-    height: 100%;
-    min-width: 0;
-    margin: 0;
-    overflow: hidden;
-  }
-  body {
-    background: var(--surface);
-    color: var(--ink);
-  }
-}
 
 @layer components {
   .canvas-body {
     overflow-wrap: anywhere;
     line-height: 1.8;
-    color: var(--ink-2);
+    color: var(--kynthos-ink-2);
   }
   .canvas-body :is(p, blockquote, pre, ul, ol, table, hr) {
     margin-block: 0.8em;
@@ -29,7 +13,7 @@
   .canvas-body :is(h1, h2, h3, h4, h5, h6) {
     margin-block: 1.1em 0.35em;
     font-weight: 600;
-    color: var(--ink);
+    color: var(--kynthos-ink);
   }
   .canvas-body :is(h1, h2) {
     font-size: 1.25em;
@@ -43,20 +27,20 @@
     padding-inline-start: 1.5em;
   }
   .canvas-body a {
-    color: var(--accent);
+    color: var(--kynthos-accent);
     text-decoration: underline;
     text-underline-offset: 0.2em;
   }
   .canvas-body :is(code, pre) {
     font-size: 0.95em;
-    background: var(--inset);
+    background: var(--kynthos-inset);
   }
   .canvas-body pre {
     overflow-x: auto;
     padding: 1em;
   }
   .canvas-body blockquote {
-    border-inline-start: 3px solid var(--line);
+    border-inline-start: 3px solid var(--kynthos-line);
     padding-inline-start: 1em;
   }
   .canvas-body table {
@@ -66,7 +50,7 @@
     border-collapse: collapse;
   }
   .canvas-body :is(th, td) {
-    border: 1px solid var(--line);
+    border: 1px solid var(--kynthos-line);
     padding: 0.3em 0.65em;
   }
 }

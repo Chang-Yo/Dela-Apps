@@ -1,14 +1,14 @@
 import { ArrowLeft, Paperclip, Reply, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { Button } from '@dela-agent/ui/button';
+import { Button } from '@kynthos/ui/Button';
 import type { MailMessageDetail, MailAttachmentInfo, MailAddress } from '../contract';
 import { formatMailAddress, formatFullDate, formatSize } from './mail-format';
 import { MailHtmlBody } from './MailHtmlBody';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@dela-agent/ui/tooltip';
-import { cn } from '@dela-agent/ui/lib/cn';
-import { showToast } from '@dela-agent/ui/toast';
+import { Tooltip } from '@kynthos/ui/Tooltip';
+import { twMerge as cn } from 'tailwind-merge';
+import { showToast } from '../../../../shared/feedback';
 import { errorMessage } from './use-mail';
-import { ErrorText } from '@dela-agent/ui/error-text';
+import { ErrorText } from '@kynthos/ui/ErrorText';
 
 type Props = {
   className?: string;
@@ -47,37 +47,36 @@ function RecipientRow({
       <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-sm leading-5">
         <span className="break-all">{formatMailAddress(self.name, self.address)}</span>
         {foldedCount > 0 && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                className="inline-flex items-center rounded-control border border-line px-2 py-0.5 text-xs text-ink-3 transition-colors hover:bg-hover-strong"
-                type="button"
-              >
-                +{foldedCount} 收件者
-              </button>
-            </TooltipTrigger>
-            <TooltipContent className="max-h-64 max-w-80 overflow-y-auto">
-              <div className="space-y-2">
-                <div className="space-y-0.5">
-                  <p className="opacity-70">收件人</p>
-                  {to.map((item) => (
-                    <p className="break-all" key={`${item.address}-${item.name}`}>
-                      {formatMailAddress(item.name, item.address)}
-                    </p>
-                  ))}
-                </div>
-                {cc.length > 0 && (
+          <Tooltip
+            delay={300}
+            content={
+              <div className="max-h-64 max-w-80 overflow-y-auto">
+                <div className="space-y-2">
                   <div className="space-y-0.5">
-                    <p className="opacity-70">抄送</p>
-                    {cc.map((item) => (
+                    <p className="opacity-70">收件人</p>
+                    {to.map((item) => (
                       <p className="break-all" key={`${item.address}-${item.name}`}>
                         {formatMailAddress(item.name, item.address)}
                       </p>
                     ))}
                   </div>
-                )}
+                  {cc.length > 0 && (
+                    <div className="space-y-0.5">
+                      <p className="opacity-70">抄送</p>
+                      {cc.map((item) => (
+                        <p className="break-all" key={`${item.address}-${item.name}`}>
+                          {formatMailAddress(item.name, item.address)}
+                        </p>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
-            </TooltipContent>
+            }
+          >
+            <Button variant="outline" size="2xs" className="text-ink-3">
+              +{foldedCount} 收件者
+            </Button>
           </Tooltip>
         )}
       </span>
@@ -114,7 +113,7 @@ export function MailReader({
       const result = await downloadAttachment(detail.id, part);
       if (!result.ok)
         showToast({
-          variant: 'error',
+          tone: 'danger',
           title: '保存附件失败',
           description: result.error ?? '附件下载失败',
         });
@@ -122,7 +121,7 @@ export function MailReader({
     try {
       await download();
     } catch (reason) {
-      showToast({ variant: 'error', title: '保存附件失败', description: errorMessage(reason) });
+      showToast({ tone: 'danger', title: '保存附件失败', description: errorMessage(reason) });
     }
     setDownloading(null);
   };
@@ -219,22 +218,23 @@ export function MailReader({
                   </span>
                   <span className="flex min-w-0 flex-1 flex-wrap gap-1.5">
                     {detail.attachments.map((attachment: MailAttachmentInfo) => (
-                      <button
-                        className="inline-flex max-w-full items-center gap-1 rounded-control border border-line px-2 py-0.5 text-left text-xs transition-colors hover:bg-hover-strong disabled:cursor-wait disabled:opacity-60"
+                      <Button
+                        variant="outline"
+                        size="2xs"
+                        className="max-w-full disabled:cursor-wait [&_[data-slot=button-content]]:min-w-0"
                         disabled={!attachment.part || downloadingPart === attachment.part}
                         key={`${attachment.filename}-${attachment.part}`}
                         onClick={() => void saveAttachment(attachment)}
                         title={
                           attachment.part ? `保存 ${attachment.filename}` : '请先同步邮件后下载'
                         }
-                        type="button"
                       >
                         <Paperclip className="size-3 shrink-0 text-ink-3" strokeWidth={1.8} />
                         <span className="truncate">{attachment.filename}</span>
                         {attachment.size !== null && (
                           <span className="shrink-0 text-ink-3">{formatSize(attachment.size)}</span>
                         )}
-                      </button>
+                      </Button>
                     ))}
                   </span>
                 </div>

@@ -3,16 +3,16 @@ import { useEffect, useRef } from 'react';
 import { Bookmark, Lock, Mail, MessageSquare, Pin } from 'lucide-react';
 import { errorMessage } from './bridge';
 import type { ShuiyuanTopicSummary } from '../contract';
-import { EmptyState } from '@dela-agent/ui/empty-state';
-import { cn } from '@dela-agent/ui/lib/cn';
+import { EmptyState } from '@kynthos/ui/EmptyState';
+import { twMerge as cn } from 'tailwind-merge';
 import { FeedCard, FeedCardSkeleton, FeedColumn } from './FeedCard';
 import { ShuiyuanTitle } from './shuiyuan-emoji';
 import { isTopicUnread, openTopic, useShuiyuan } from './store';
 import { avatarUrl, categoryOf, formatCount, formatListDate, tagColor } from './shuiyuan-format';
 import { useFeed, useSiteStructure, type FeedSelection } from './use-shuiyuan';
-import { Alert } from '@dela-agent/ui/alert';
-import { Spinner } from '@dela-agent/ui/spinner';
-import { InlineButton } from '@dela-agent/ui/inline-button';
+import { Alert } from '@kynthos/ui/Alert';
+import { Spinner } from '@kynthos/ui/Spinner';
+import { InlineButton } from '@kynthos/ui/InlineButton';
 
 export function CategoryTag({ category }: { category: { name: string; color: string } }) {
   return (
@@ -65,6 +65,7 @@ function TopicRow({
   const isPM = topic.archetype === 'private_message';
   return (
     <FeedCard
+      label={topic.title}
       className={topic.pinned ? 'bg-inset hover:bg-hover-strong' : undefined}
       leading={<TopicAvatar topic={topic} />}
       onClick={() => openTopic(topic.id)}
@@ -169,7 +170,7 @@ export function TopicFeed({ list }: { list: FeedSelection }) {
           className="flex h-9 items-center justify-center text-ink-3"
           ref={sentinelRef}
         >
-          {loading ? <Spinner strokeWidth={1.8} /> : null}
+          {loading ? <Spinner /> : null}
         </div>
       ) : null}
       {!loading && !error && topics.length === 0 ? (

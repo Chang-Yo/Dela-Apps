@@ -14,19 +14,19 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { SegmentedControl } from '@dela-agent/ui/segmented-control';
-import { Slider } from '@dela-agent/ui/slider';
-import { Button } from '@dela-agent/ui/button';
+import { SegmentedControl } from '@kynthos/ui/SegmentedControl';
+import { Slider } from '@kynthos/ui/Slider';
+import { Button } from '@kynthos/ui/Button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@dela-agent/ui/dropdown-menu';
-import { Popover, PopoverContent, PopoverTrigger } from '@dela-agent/ui/popover';
-import { PanelToggle } from '@dela-agent/ui/panel-toggle';
+} from '@kynthos/ui/DropdownMenu';
+import { Popover, PopoverContent, PopoverTrigger } from '@kynthos/ui/Popover';
+import { PanelToggle } from '@kynthos/ui/PanelToggle';
 import { errorMessage, preferences } from './bridge';
-import { showToast } from '@dela-agent/ui/toast';
+import { showToast } from '../../../../shared/feedback';
 import type { ClassroomVideo, VideoCourse } from '../contract';
 import { formatTime, lectureFileName, lectureMeta, lectureTitle } from './player-format';
 import {
@@ -38,8 +38,8 @@ import {
 import { SeekBar } from './SeekBar';
 import { useClassroom } from './store';
 import { classroomClient, useStreams } from './use-classroom';
-import { Spinner } from '@dela-agent/ui/spinner';
-import { InlineButton } from '@dela-agent/ui/inline-button';
+import { Spinner } from '@kynthos/ui/Spinner';
+import { InlineButton } from '@kynthos/ui/InlineButton';
 
 const RATE_OPTIONS = [0.75, 1, 1.25, 1.5, 2];
 const VOLUME_KEY = 'dela.classroom.volume';
@@ -93,8 +93,6 @@ export function Player({
   const [volume, setVolume] = useState(() => Math.min(1, Math.max(0, readNumber(VOLUME_KEY, 1))));
   const [rate, setRate] = useState(() => readNumber(RATE_KEY, 1));
   const [fullscreen, setFullscreen] = useState(false);
-  // 全屏时面板要挂进全屏元素，否则挂在外层的面板在全屏下不可见。
-  const [overlayContainer, setOverlayContainer] = useState<HTMLElement | null>(null);
   const [resumeNotice, setResumeNotice] = useState<number | null>(null);
   // 续播提示每场只出现一次；切换画面会再次触发 loadedmetadata。
   const [resumeOffered, setResumeOffered] = useState(false);
@@ -147,12 +145,14 @@ export function Player({
 
   useEffect(() => {
     const onChange = () => {
-      const element = document.fullscreenElement === rootRef.current ? rootRef.current : null;
-      setFullscreen(element !== null);
-      setOverlayContainer(element);
+      setFullscreen(document.fullscreenElement === document.documentElement);
     };
     document.addEventListener('fullscreenchange', onChange);
-    return () => document.removeEventListener('fullscreenchange', onChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onChange);
+      if (document.fullscreenElement === document.documentElement)
+        void document.exitFullscreen().catch(() => {});
+    };
   }, []);
 
   const applyVolume = (next: number) => {
@@ -198,7 +198,7 @@ export function Player({
         name: lectureFileName(course.name, video),
       });
     } catch (error) {
-      showToast({ variant: 'error', title: '下载启动失败', description: errorMessage(error) });
+      showToast({ tone: 'danger', title: '下载启动失败', description: errorMessage(error) });
     }
   };
 
@@ -266,8 +266,15 @@ export function Player({
       tabIndex={0}
     >
       <div className="flex items-center gap-2 px-3 pt-2">
-        {collapsedSidebar && onExpandSidebar && (
-          <PanelToggle collapsed label="课程列表" onToggle={onExpandSidebar} />
+        {!fullscreen && collapsedSidebar && onExpandSidebar && (
+          <PanelToggle
+            expandLabel="展开"
+            collapseLabel="收起"
+            collapsed
+            controlsId="classroom-courses"
+            label="课程列表"
+            onToggle={onExpandSidebar}
+          />
         )}
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium text-ink">
@@ -277,9 +284,10 @@ export function Player({
         </div>
         {streams && streams.length > 1 && (
           <SegmentedControl
-            onValueChange={(label) => selectView(Number(label.replace('画面', '')) - 1)}
-            options={streams.map((_, index) => viewLabel(index))}
-            value={viewLabel(activeClamped)}
+            aria-label="选择录像画面"
+            onValueChange={(value) => selectView(Number(value))}
+            options={streams.map((_, index) => ({ value: String(index), label: viewLabel(index) }))}
+            value={String(activeClamped)}
           />
         )}
         <Button
@@ -391,22 +399,23 @@ export function Player({
         </span>
         <SeekBar
           bufferedEnd={bufferedEnd}
-          className="min-w-0 flex-1"
-          currentTime={currentTime}
+          currentTime={scrubTime ?? currentTime}
           duration={duration}
           onScrub={setScrubTime}
           onSeek={seek}
         />
         <span className="shrink-0 text-xs tabular-nums text-ink-3">{formatTime(duration)}</span>
-        <VolumeControl container={overlayContainer} onChange={applyVolume} value={volume} />
-        <RateMenu container={overlayContainer} onSelect={applyRate} rate={rate} />
+        <VolumeControl onChange={applyVolume} value={volume} />
+        <RateMenu onSelect={applyRate} rate={rate} />
         <Button
           variant="ghost"
           size="icon-sm"
           aria-label={fullscreen ? '退出全屏' : '全屏'}
           onClick={() => {
-            if (document.fullscreenElement === rootRef.current) void document.exitFullscreen();
-            else void rootRef.current?.requestFullscreen().catch(() => {});
+            // Kynthos 的音量和倍速面板挂在 body，全屏包含整个播放页面。
+            if (document.fullscreenElement === document.documentElement)
+              void document.exitFullscreen();
+            else void document.documentElement.requestFullscreen().catch(() => {});
           }}
           title={fullscreen ? '退出全屏' : '全屏'}
         >
@@ -417,15 +426,7 @@ export function Player({
   );
 }
 
-function VolumeControl({
-  value,
-  onChange,
-  container,
-}: {
-  value: number;
-  onChange: (v: number) => void;
-  container?: HTMLElement | null;
-}) {
+function VolumeControl({ value, onChange }: { value: number; onChange: (v: number) => void }) {
   const [open, setOpen] = useState(false);
   const Icon = value === 0 ? VolumeX : value < 0.5 ? Volume1 : Volume2;
   return (
@@ -440,32 +441,18 @@ function VolumeControl({
           <Icon />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-44 px-3 py-2.5" container={container}>
+      <PopoverContent label="音量" align="end" className="w-44" padding={3}>
         <div className="mb-1.5 flex items-center justify-between text-xs text-ink-3">
           <span>音量</span>
           <span className="tabular-nums">{Math.round(value * 100)}%</span>
         </div>
-        <Slider
-          aria-label="音量"
-          max={1}
-          onValueChange={([next = 0]) => onChange(next)}
-          step={0.05}
-          value={[value]}
-        />
+        <Slider aria-label="音量" max={1} onValueChange={onChange} step={0.05} value={value} />
       </PopoverContent>
     </Popover>
   );
 }
 
-function RateMenu({
-  rate,
-  onSelect,
-  container,
-}: {
-  rate: number;
-  onSelect: (rate: number) => void;
-  container?: HTMLElement | null;
-}) {
+function RateMenu({ rate, onSelect }: { rate: number; onSelect: (rate: number) => void }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -479,7 +466,7 @@ function RateMenu({
           {rate}x
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" container={container}>
+      <DropdownMenuContent align="end">
         {RATE_OPTIONS.map((option) => (
           <DropdownMenuItem key={option} onSelect={() => onSelect(option)}>
             <span className="flex size-4 items-center justify-center">

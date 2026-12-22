@@ -9,7 +9,7 @@ vi.mock('../bridge', () => ({
   errorMessage: (error: unknown) => String(error),
 }));
 const toast = vi.hoisted(() => vi.fn());
-vi.mock('@dela-agent/ui/toast', () => ({ showToast: toast }));
+vi.mock('../../../../../shared/feedback', () => ({ showToast: toast }));
 import { loadMorePosts, loadPostWindow, setPostLiked, submitReply, topicOf } from '../use-shuiyuan';
 
 function makePost(id: number, liked = false): ShuiyuanPost {

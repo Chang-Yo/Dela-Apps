@@ -1,8 +1,8 @@
 import type { LucideIcon } from 'lucide-react';
 import type * as React from 'react';
-import { Card } from '@dela-agent/ui/card';
-import { cn } from '@dela-agent/ui/lib/cn';
-import { Skeleton } from '@dela-agent/ui/skeleton';
+import { Card } from '@kynthos/ui/Card';
+import { twMerge as cn } from 'tailwind-merge';
+import { Skeleton } from '@kynthos/ui/Skeleton';
 
 export function FeedColumn({ children }: { children: React.ReactNode }) {
   return (
@@ -14,27 +14,30 @@ export function FeedColumn({ children }: { children: React.ReactNode }) {
 
 export function FeedCard({
   className,
+  label,
   leading,
   children,
   onClick,
 }: {
   className?: string;
+  label: string;
   leading: React.ReactNode;
   children: React.ReactNode;
   onClick: () => void;
 }) {
   return (
-    <button
-      className={cn(
-        'flex w-full items-start gap-3.5 rounded-card border border-line bg-surface p-5 text-left shadow-hairline transition-colors hover:bg-hover max-md:p-4',
-        className,
-      )}
+    <Card
+      variant="surface"
+      padding={5}
+      isInteractive
+      label={label}
+      contentClassName="flex items-start gap-3.5"
+      className={cn('w-full shadow-hairline hover:bg-hover max-md:p-4', className)}
       onClick={onClick}
-      type="button"
     >
       {leading}
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">{children}</div>
-    </button>
+    </Card>
   );
 }
 
