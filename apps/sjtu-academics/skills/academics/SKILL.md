@@ -17,5 +17,5 @@ Use consecutive academic years with suffix 1 for fall, 2 for spring, and 3 for s
 
 - Start academics_study_progress with an empty input. Request a returned module number for its courses. Some requirements are alternatives and parents repeat. Keep unknown codes intact and avoid inferring graduation eligibility.
 - academics_training_plan takes entry year in cohort and a major or course name. An optional semester filters the recommended term. Resolve majorChoices using the full label. A plan may include electives. Check academics_study_progress for the student's actual requirements.
-- academics_program_plans lists original documents for a cohort and optional major. Repeat the filters and page with programId in academics_download_plan. Give the file ref to read_document. Only set saveCopy if the user asks to export. Dela prompts them to choose the destination.
+- academics_program_plans lists original documents for a cohort and optional major. Repeat the filters and page with programId in academics_download_plan. Give the file ref to read_document. Only set saveCopy if the user asks to export. Delion prompts them to choose the destination.
 - academics_course_equivalences accepts course name or code in course. Preserve whether each rule is enabled, its direction and exact relation. An equivalence alone does not establish personal credit approval.

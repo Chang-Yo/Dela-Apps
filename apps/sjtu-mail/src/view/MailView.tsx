@@ -168,7 +168,7 @@ function DesktopMailView({
   const accountAddress = account?.address ?? '';
   const [chosen, setChosen] = useState<MailSelection | null>(null);
   const [opened, setOpened] = useState<{ id: number; readonly: boolean } | null>(null);
-  // 外部跳转（全局搜索、通知）要打开的邮件，用户在邮箱里另行导航即作废。
+  // 通知或应用链接指定的邮件，用户在邮箱里另行导航即作废。
   const [pendingTarget, setPendingTarget] = useState(openRequest?.messageId ?? null);
   const [search, setSearch] = useState('');
   const connection = useMailConnection();
@@ -500,7 +500,7 @@ function DesktopMailView({
         <div className="flex min-h-0 flex-1 overflow-y-auto p-6">
           <ConnectCard
             className="m-auto"
-            description="邮箱密码由 Dela 在本机加密保管，邮件和草稿仅缓存在此应用内。"
+            description="邮箱密码由 Delion 在本机加密保管，邮件和草稿仅缓存在此应用内。"
             title="连接邮箱"
           >
             <div className="w-full">

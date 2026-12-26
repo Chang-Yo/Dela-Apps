@@ -21,7 +21,7 @@ export async function campusPost(
   interactive: boolean,
 ): Promise<unknown> {
   const connection = 'sjtu.campus/' + site + '.read';
-  if (!context.capabilities.has('connections:' + connection)) {
+  if (!(await context.permissions.query('connections:' + connection))) {
     if (!interactive || !(await context.connections.request(connection)))
       throw new Error('请在应用管理中授权课表使用校园登录');
   }

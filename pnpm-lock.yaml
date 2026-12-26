@@ -186,11 +186,11 @@ importers:
   .:
     devDependencies:
       '@dela-agent/app-host':
-        specifier: 4.10.0
-        version: 4.10.0(@tailwindcss/vite@4.3.5(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
+        specifier: 5.0.0
+        version: 5.0.0(@tailwindcss/vite@4.3.5(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
       '@dela-agent/sdk':
-        specifier: 4.10.0
-        version: 4.10.0(@tailwindcss/vite@4.3.5(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
+        specifier: 5.0.0
+        version: 5.0.0(@tailwindcss/vite@4.3.5(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
       '@kynthos/ui':
         specifier: 1.0.0
         version: 1.0.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -240,11 +240,51 @@ importers:
         specifier: 5.1.0
         version: 5.1.0(@types/react@19.3.3)(react@19.3.1)
 
+  apps/markdown-proofreader:
+    dependencies:
+      '@dela-agent/sdk':
+        specifier: 5.0.0
+        version: 5.0.0(@tailwindcss/vite@4.3.5(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
+      '@kynthos/ui':
+        specifier: 1.0.0
+        version: 1.0.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@tanstack/react-query':
+        specifier: 5.108.7
+        version: 5.108.7(@types/react@19.3.3)(react@19.3.1)
+      diff:
+        specifier: 10.0.1
+        version: 10.0.1
+      lucide-react:
+        specifier: 1.90.0
+        version: 1.90.0(@types/react@19.3.3)(react@19.3.1)
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@tailwindcss/vite':
+        specifier: 4.3.5
+        version: 4.3.5(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
+      '@vitejs/plugin-react':
+        specifier: 6.3.1
+        version: 6.3.1(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
+      tailwindcss:
+        specifier: 4.3.5
+        version: 4.3.5
+      vite:
+        specifier: 8.4.2
+        version: 8.4.2(@types/node@24.19.5)(jiti@2.7.0)
+
   apps/sjtu-academics:
     dependencies:
       '@dela-agent/sdk':
-        specifier: 4.10.0
-        version: 4.10.0(@tailwindcss/vite@4.3.5(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
+        specifier: 5.0.0
+        version: 5.0.0(@tailwindcss/vite@4.3.5(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
       '@modelcontextprotocol/sdk':
         specifier: 1.32.3
         version: 1.32.3(zod@4.6.7)
@@ -261,8 +301,8 @@ importers:
   apps/sjtu-campus:
     dependencies:
       '@dela-agent/sdk':
-        specifier: 4.10.0
-        version: 4.10.0(@tailwindcss/vite@4.3.5(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
+        specifier: 5.0.0
+        version: 5.0.0(@tailwindcss/vite@4.3.5(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
       '@kynthos/ui':
         specifier: 1.0.0
         version: 1.0.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -295,8 +335,8 @@ importers:
   apps/sjtu-canvas:
     dependencies:
       '@dela-agent/sdk':
-        specifier: 4.10.0
-        version: 4.10.0(@tailwindcss/vite@4.3.5(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
+        specifier: 5.0.0
+        version: 5.0.0(@tailwindcss/vite@4.3.5(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
       '@kynthos/ui':
         specifier: 1.0.0
         version: 1.0.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -350,8 +390,8 @@ importers:
   apps/sjtu-classroom:
     dependencies:
       '@dela-agent/sdk':
-        specifier: 4.10.0
-        version: 4.10.0(@tailwindcss/vite@4.3.5(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
+        specifier: 5.0.0
+        version: 5.0.0(@tailwindcss/vite@4.3.5(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
       '@kynthos/ui':
         specifier: 1.0.0
         version: 1.0.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -396,8 +436,8 @@ importers:
   apps/sjtu-jcourse:
     dependencies:
       '@dela-agent/sdk':
-        specifier: 4.10.0
-        version: 4.10.0(@tailwindcss/vite@4.3.5(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
+        specifier: 5.0.0
+        version: 5.0.0(@tailwindcss/vite@4.3.5(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
       '@kynthos/ui':
         specifier: 1.0.0
         version: 1.0.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -439,8 +479,8 @@ importers:
   apps/sjtu-jwc:
     dependencies:
       '@dela-agent/sdk':
-        specifier: 4.10.0
-        version: 4.10.0(@tailwindcss/vite@4.3.5(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
+        specifier: 5.0.0
+        version: 5.0.0(@tailwindcss/vite@4.3.5(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
       '@kynthos/ui':
         specifier: 1.0.0
         version: 1.0.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -485,8 +525,8 @@ importers:
   apps/sjtu-mail:
     dependencies:
       '@dela-agent/sdk':
-        specifier: 4.10.0
-        version: 4.10.0(@tailwindcss/vite@4.3.5(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
+        specifier: 5.0.0
+        version: 5.0.0(@tailwindcss/vite@4.3.5(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
       '@kynthos/ui':
         specifier: 1.0.0
         version: 1.0.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -540,8 +580,8 @@ importers:
   apps/sjtu-pan:
     dependencies:
       '@dela-agent/sdk':
-        specifier: 4.10.0
-        version: 4.10.0(@tailwindcss/vite@4.3.5(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
+        specifier: 5.0.0
+        version: 5.0.0(@tailwindcss/vite@4.3.5(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
       '@kynthos/ui':
         specifier: 1.0.0
         version: 1.0.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -586,8 +626,8 @@ importers:
         specifier: 6.44.3
         version: 6.44.3
       '@dela-agent/sdk':
-        specifier: 4.10.0
-        version: 4.10.0(@tailwindcss/vite@4.3.5(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
+        specifier: 5.0.0
+        version: 5.0.0(@tailwindcss/vite@4.3.5(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
       '@kynthos/ui':
         specifier: 1.0.0
         version: 1.0.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -653,8 +693,8 @@ importers:
   apps/sjtu-timetable:
     dependencies:
       '@dela-agent/sdk':
-        specifier: 4.10.0
-        version: 4.10.0(@tailwindcss/vite@4.3.5(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
+        specifier: 5.0.0
+        version: 5.0.0(@tailwindcss/vite@4.3.5(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
       '@kynthos/ui':
         specifier: 1.0.0
         version: 1.0.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -764,12 +804,12 @@ packages:
     resolution: {integrity: sha512-gdkFe/Z4KU1q8Y5S3GYScXGcOnO56dgWwIs5+97Ij1VIKISItOIUlCXUq4VLbdnRclF+SSQ49sLsn3KeV111AA==}
     engines: {node: '>=20.19.0'}
 
-  '@dela-agent/app-host@4.10.0':
-    resolution: {integrity: sha512-l3RH3aAiHX2fCu8dX32M6qTTgLmcp+luZ0xm/qttcmAKOoCiMBAF4YRSx5m7ISRANprdj/CPmLmidx4nNsdIkg==}
+  '@dela-agent/app-host@5.0.0':
+    resolution: {integrity: sha512-IF0puAye1maeLku21Ui2zsQMu6A8hGgm2TiHYdHjoqjXfSxSxneaJA89zmH36r+7CYRj9b9lfPSOPcWJnr7OxQ==}
     engines: {node: '>=24'}
 
-  '@dela-agent/sdk@4.10.0':
-    resolution: {integrity: sha512-S4JdWjVAcxjUO8PlylT84Jaydn7VHY0fs+T5afMUeMLI42vBnO9VI2MGvSJipAofwPpCN85FJ07gVgVgDKnkaw==}
+  '@dela-agent/sdk@5.0.0':
+    resolution: {integrity: sha512-XQXtH5pMtHzqvNBEn1AoLNSzWL6FPmaUxiH71FEEd/egRJ8F7T7sRAFi7dTCaivmD/F/3Zk/gy5H+M3aoCD7yw==}
     engines: {node: '>=24'}
     hasBin: true
     peerDependencies:
@@ -3030,6 +3070,9 @@ packages:
   detect-node-es@1.1.0:
     resolution: {integrity: sha512-ypdmJU/TbBby2Dxibuv7ZLW3Bs1QEmM7nHjEANfohJLvE0XVujisn1qPJcZxg+qDucsr+bP6fLD1rPS3AhJ7EQ==}
 
+  diff@10.0.1:
+    resolution: {integrity: sha512-fWUzbsVHDNoW/++dd0s3nrRiidk2uU12VJYV+km5D1KrDmYeBytG2aNcdHQqB/M2dHGBtrKAV2/sFVCvk1392w==}
+
   dom-serializer@2.0.0:
     resolution: {integrity: sha512-wIkAryiqt/nV5EQKqQpo3SToSOV9J0DnbJqwK7Wv/Trc92zIAYZ4FlMu+JPFW1DfGFt81ZTCGgDEabffXeLyJg==}
 
@@ -4115,9 +4158,9 @@ snapshots:
 
   '@csstools/css-tokenizer@4.0.3': {}
 
-  '@dela-agent/app-host@4.10.0(@tailwindcss/vite@4.3.5(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))':
+  '@dela-agent/app-host@5.0.0(@tailwindcss/vite@4.3.5(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))':
     dependencies:
-      '@dela-agent/sdk': 4.10.0(@tailwindcss/vite@4.3.5(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
+      '@dela-agent/sdk': 5.0.0(@tailwindcss/vite@4.3.5(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))
       yauzl: 3.4.0
       zod: 4.6.7
     transitivePeerDependencies:
@@ -4125,7 +4168,7 @@ snapshots:
       - '@vitejs/plugin-react'
       - vite
 
-  '@dela-agent/sdk@4.10.0(@tailwindcss/vite@4.3.5(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))':
+  '@dela-agent/sdk@5.0.0(@tailwindcss/vite@4.3.5(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)))(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0))':
     dependencies:
       yazl: 3.3.1
       zod: 4.6.7
@@ -6230,6 +6273,8 @@ snapshots:
   detect-libc@2.1.2: {}
 
   detect-node-es@1.1.0: {}
+
+  diff@10.0.1: {}
 
   dom-serializer@2.0.0:
     dependencies:

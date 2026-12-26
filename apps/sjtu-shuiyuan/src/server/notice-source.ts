@@ -6,14 +6,6 @@ function shuiyuanTitle(item: ShuiyuanNotificationItem): string {
   return item.displayUsername ? `${item.displayUsername} 有新的互动` : '水源有新的动态';
 }
 
-function shuiyuanCategory(type: number): AppNotice['category'] {
-  if (type === 5 || type === 19) return 'like';
-  if (type === 2 || type === 3) return 'reply';
-  if (type === 1 || type === 15) return 'mention';
-  if (type === 6 || type === 7) return 'message';
-  return 'other';
-}
-
 export function notifications(items: ShuiyuanNotificationItem[]): AppNotice[] {
   const seen = new Date().toISOString();
   const result: AppNotice[] = [];
@@ -24,7 +16,6 @@ export function notifications(items: ShuiyuanNotificationItem[]): AppNotice[] {
         ? { postId: item.originalPostId }
         : null;
     if (!params) continue;
-    const category = shuiyuanCategory(item.type);
     const created = Date.parse(item.createdAt);
     result.push({
       id: String(item.id),
@@ -36,9 +27,7 @@ export function notifications(items: ShuiyuanNotificationItem[]): AppNotice[] {
       createdAt: Number.isFinite(created) ? new Date(created).toISOString() : seen,
       readAt: item.read ? seen : null,
       params,
-      category,
       count: Math.max(1, item.count),
-      ...(category === 'like' && item.topicId ? { group: 'topic:' + item.topicId } : {}),
     });
     if (result.length === 200) break;
   }

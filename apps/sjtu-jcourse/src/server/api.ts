@@ -39,7 +39,7 @@ export function community(context: AppContext) {
     { key, query, method, body }: RequestOptions = {},
   ): Promise<unknown> {
     const apiKey = key ?? (await context.secrets.get(keyName));
-    if (!apiKey) throw new Error('请先在 Dela 的选课社区应用中连接 API Key');
+    if (!apiKey) throw new Error('请先在 Delion 的选课社区应用中连接 API Key');
     const url = new URL(`https://course.sjtu.plus/api/${path}`);
     if (url.origin !== 'https://course.sjtu.plus' || !url.pathname.startsWith('/api/'))
       throw new Error('选课社区地址无效');
@@ -47,7 +47,7 @@ export function community(context: AppContext) {
       const summary = changeSummary(path, method, body);
       if (summary.length > 16_000)
         throw new Error('评价超出宿主确认窗口的长度限制，请缩短或在选课社区官网提交');
-      const accepted = await context.dialog.confirm('确认更改选课社区内容？', summary);
+      const accepted = await context.dialogs.confirm('确认更改选课社区内容？', summary);
       if (!accepted) throw new Error('用户已取消，未向选课社区提交变更');
       if ((await context.secrets.get(keyName)) !== apiKey)
         throw new Error('连接已更新，请重新确认变更');
@@ -104,16 +104,19 @@ export function community(context: AppContext) {
 
   async function connect(input: unknown) {
     const key = keyInput.parse(input);
-    if (!context.capabilities.has('secrets') && !(await context.permissions.request('secrets')))
+    if (
+      !(await context.permissions.query('secrets')) &&
+      !(await context.permissions.request('secrets'))
+    )
       throw new Error('请允许选课社区保存本应用的密钥');
     await jcourseUser(key);
-    await context.secrets.store(keyName, key);
-    await context.invalidate();
+    await context.secrets.set(keyName, key);
+    await context.refresh('account');
     return true;
   }
   async function disconnect() {
     await context.secrets.delete(keyName);
-    await context.invalidate();
+    await context.refresh('account');
     return false;
   }
   return {
@@ -121,7 +124,7 @@ export function community(context: AppContext) {
     jcourseUser,
     connect,
     disconnect,
-    configured: () =>
-      context.capabilities.has('secrets') ? context.secrets.has(keyName) : Promise.resolve(false),
+    configured: async () =>
+      (await context.permissions.query('secrets')) ? context.secrets.has(keyName) : false,
   };
 }

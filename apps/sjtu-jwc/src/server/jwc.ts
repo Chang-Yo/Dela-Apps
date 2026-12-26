@@ -1,6 +1,6 @@
 import { load } from 'cheerio';
-import type { AppContext, AppNotice, AppSearchHit } from '@dela-agent/sdk';
-import { origin, link, filterNotices, type JwcSummary, type JwcNotice } from '../contract';
+import type { AppContext, AppNotice } from '@dela-agent/sdk';
+import { origin, link, type JwcSummary, type JwcNotice } from '../contract';
 import { attachments } from './attachments';
 
 const listUrl = origin + '/index/mxxsdtz.htm';
@@ -188,19 +188,6 @@ export function jwc(context: AppContext) {
     notices.set(id, item);
     return item;
   }
-  async function search(query: string, limit: number): Promise<AppSearchHit[]> {
-    // 全局搜索只读本地缓存，不向校园网站发送输入的关键词。
-    const cached = await read();
-    if (!cached || !query.trim()) return [];
-    return filterNotices(cached.items, query)
-      .slice(0, limit)
-      .map(({ id, title, body }) => ({
-        id,
-        title,
-        subtitle: body || null,
-        params: { noticeId: id },
-      }));
-  }
   async function pull(force: boolean): Promise<AppNotice[]> {
     return (await list(force)).map(({ id, title, body, createdAt, readAt }) => ({
       id,
@@ -214,9 +201,9 @@ export function jwc(context: AppContext) {
   async function media(raw: string) {
     const url = link(raw, origin);
     if (!url || url.origin !== origin) throw new Error('图片地址无效');
-    return context.media.issue(url.href);
+    return (await context.resources.url({ url: url.href })).url;
   }
-  return { list, markRead, notice, search, pull, media, ...attachments(context, notice) };
+  return { list, markRead, notice, pull, media, ...attachments(context, notice) };
 }
 
 export type Jwc = ReturnType<typeof jwc>;

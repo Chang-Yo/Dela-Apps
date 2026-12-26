@@ -1,4 +1,5 @@
-import type { AppContext } from '@dela-agent/sdk';
+import { saveFile } from '../../../../shared/save-file';
+import type { AppContext, AppContributions } from '@dela-agent/sdk';
 import { z } from 'zod';
 import { latestTermOf, type CanvasState, type ExportStatus, type SyncStatus } from '../contract';
 import { origin } from './api';
@@ -7,14 +8,6 @@ import { sessions, type CanvasSession } from './session';
 
 const id = z.int().positive();
 const sourceId = z.string().min(1).max(512);
-const group = z.object({
-  id: z
-    .string()
-    .regex(/^[1-9]\d*$/)
-    .max(15),
-  label: z.string().min(1),
-});
-const force = z.object({ force: z.boolean() });
 const disconnected: CanvasState = { connected: false, syncedAt: null, courses: [], items: [] };
 
 export async function canvas(context: AppContext) {
@@ -22,9 +15,13 @@ export async function canvas(context: AppContext) {
   function state() {
     return account.current()?.courses.getCanvasState() ?? disconnected;
   }
-  async function changed() {
+  async function changed(accountChanged = false) {
     context.publish('state');
-    await context.invalidate();
+    if (accountChanged) return context.refresh('account');
+    for (const name of ['library', 'notifications'] as const) {
+      if (context.capabilities.has(name) && (await context.permissions.query(name)))
+        await context.refresh(name);
+    }
   }
 
   // 批量导出可能超过单次 IPC 超时，进度与结果通过事件返回，页面重新打开后仍可读取。
@@ -36,7 +33,7 @@ export async function canvas(context: AppContext) {
 
   async function exportCourses(session: CanvasSession, courseIds: number[]) {
     if (exporting?.stage === 'running') throw new Error('正在导出，请稍候');
-    const folder = await context.workspace.chooseDirectory();
+    const folder = await context.dialogs.openDirectory();
     if (!folder) return false;
     session.signal.throwIfAborted();
     void session.files
@@ -81,7 +78,7 @@ export async function canvas(context: AppContext) {
         context.publish('state');
       }
       signal.throwIfAborted();
-      await context.invalidate();
+      await changed();
       syncStatus(null);
     }
     void run().catch((error) => {
@@ -114,7 +111,7 @@ export async function canvas(context: AppContext) {
         await account.change(method === 'connect' ? z.string().parse(input) : null);
         report(null);
         syncStatus(null);
-        await changed();
+        await changed(true);
         if (method === 'connect') refresh(account.requireSession(), false);
         return state();
       case 'settings':
@@ -140,7 +137,7 @@ export async function canvas(context: AppContext) {
         const source = courses.getSource(sourceId.parse(input));
         const file = await files.read(source);
         session.signal.throwIfAborted();
-        return context.editor.openFile(file.path);
+        return context.workbench.openDocument(await context.resources.file(file));
       }
       case 'openLink': {
         const url = new URL(z.string().max(8192).parse(input), origin);
@@ -150,12 +147,12 @@ export async function canvas(context: AppContext) {
         if (!source) return context.workbench.openExternal(url.href);
         const file = await files.read(source);
         session.signal.throwIfAborted();
-        return context.editor.openFile(file.path);
+        return context.workbench.openDocument(await context.resources.file(file));
       }
       case 'export': {
         const file = await files.read(courses.getSource(sourceId.parse(input)));
         session.signal.throwIfAborted();
-        return context.workspace.exportPath(file.name, file.path);
+        return saveFile(context, file.name, file, session.signal);
       }
       case 'exportCourses':
         return exportCourses(session, z.array(id).min(1).max(1000).parse(input));
@@ -168,49 +165,48 @@ export async function canvas(context: AppContext) {
   }
 
   // 单独的宿主通道。页面和 MCP 均不能通过应用命令请求登录票据。
-  async function provide(method: string, input?: unknown) {
-    const current = account.current();
-    if (method === 'account') return current?.account ?? null;
-    if (method === 'library.references') return current?.files.references() ?? [];
-    if (method === 'search.query') {
-      const { query, limit } = z
-        .object({ query: z.string(), limit: z.int().nonnegative() })
-        .parse(input);
-      return current?.courses.searchFiles(query, limit) ?? [];
-    }
-    if (method === 'connection.call') {
-      const params = z
-        .object({ name: z.literal('classroom.ticket'), caller: z.literal('sjtu.campus') })
-        .safeParse(input);
-      if (!params.success) throw new Error('未授权的课堂连接');
-      return current ? current.client.classroomLoginUrl() : null;
-    }
-    const { courses, tasks, files, notices, groups } = account.requireSession();
-    switch (method) {
-      case 'tasks.groups':
-        return groups();
-      case 'tasks.list':
-        return tasks.list(group.parse(input));
-      case 'notifications.pull':
-        return notices.pull(force.parse(input).force);
-      case 'notifications.read':
-        return notices.read(z.object({ id: sourceId.nullable() }).parse(input).id);
-      case 'library.list': {
-        const tree = force.parse(input).force
-          ? await courses.syncCanvasCourseTrees()
-          : courses.getCanvasState();
-        return libraryTree(tree).entries;
+  const provide = {
+    account: () => account.current()?.account ?? null,
+    async 'library.references'() {
+      const session = account.current();
+      if (!session) return [];
+      const { files, references, signal } = session;
+      const refs = files.references();
+      const items = [];
+      for (let i = 0; i < refs.length; i += 32) {
+        signal.throwIfAborted();
+        const batch = await Promise.all(
+          refs.slice(i, i + 32).map(async ({ title, path }) => {
+            const resource = references.get(path) ?? (await context.resources.file({ path }));
+            references.set(path, resource);
+            return { title, resource };
+          }),
+        );
+        items.push(...batch);
       }
-      case 'library.read': {
-        const key = z.object({ id: sourceId }).parse(input).id;
-        const source = libraryTree(courses.getCanvasState()).sources.get(key);
-        if (!source) throw new Error('资料不可用，请刷新课程目录');
-        return files.read(courses.getSource(source));
-      }
-      default:
-        throw new Error('未知的宿主操作');
-    }
-  }
+      signal.throwIfAborted();
+      return items;
+    },
+    async 'connection.call'({ name, caller }) {
+      if (name !== 'classroom.ticket' || caller !== 'sjtu.campus')
+        throw new Error('未授权的课堂连接');
+      return account.current()?.client.classroomLoginUrl() ?? null;
+    },
+    'notifications.pull': ({ force }) => account.requireSession().notices.pull(force),
+    async 'library.list'({ force }) {
+      const { courses } = account.requireSession();
+      const tree = force ? await courses.syncCanvasCourseTrees() : courses.getCanvasState();
+      return libraryTree(tree).entries;
+    },
+    async 'library.read'({ id }) {
+      const { courses, files, signal } = account.requireSession();
+      const source = libraryTree(courses.getCanvasState()).sources.get(id);
+      if (!source) throw new Error('资料不可用，请刷新课程目录');
+      const file = await files.read(courses.getSource(source));
+      signal.throwIfAborted();
+      return context.resources.file(file);
+    },
+  } satisfies AppContributions;
 
   async function refreshAssignments() {
     const { groups, tasks, signal } = account.requireSession();

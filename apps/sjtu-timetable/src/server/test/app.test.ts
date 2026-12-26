@@ -1,7 +1,10 @@
 import { serverContext } from '@dela-agent/sdk';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { expect, it, vi, onTestFinished } from 'vitest';
 import { z } from 'zod';
 import manifest from '../../../dela.app.json';
 import { currentSemester, semesterSchema } from '../../contract';
@@ -29,7 +32,7 @@ function fixture() {
   const storage = new Map<string, unknown>();
   let account: string | null = 'campus-session';
   const context = serverContext(
-    structuredClone(manifest),
+    { ...manifest, capabilities: [] },
     async <T>(method: string, input?: unknown) => {
       if (method === 'connections.call') {
         const args = z.object({ name: z.string(), input: z.unknown() }).parse(input);
@@ -48,13 +51,16 @@ function fixture() {
         storage.set(entry.data.key, entry.data.value);
         return undefined as T;
       }
-      if (method === 'app.invalidate') return undefined as T;
+      if (method === 'permissions.query') return manifest.permissions.includes(String(input)) as T;
       throw new Error('意外的宿主操作 ' + method);
     },
     new AbortController().signal,
     vi.fn(),
+    () => () => {},
   );
-  context.workspace.exportBytes = vi.fn(async (name: string) => ({ name, id: 'cal' }));
+  const folder = mkdtempSync(join(tmpdir(), 'delion-export-'));
+  onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+  context.dialogs.saveFile = vi.fn(async (name: string) => join(folder, name));
   return {
     context,
     api: timetable(context),
@@ -96,10 +102,10 @@ it('同步只保存必要字段，读取和导出共用同一学期，注销后�
     total: 2,
     warnings: [],
   });
-  const calendar = Buffer.from(
-    vi.mocked(context.workspace.exportBytes).mock.calls[0]![1],
-    'base64',
-  ).toString();
+  const calendar = readFileSync(
+    (await vi.mocked(context.dialogs.saveFile).mock.results[0]!.value)!,
+    'utf8',
+  );
   expect(calendar).toContain('BEGIN:VCALENDAR');
   expect(calendar.match(/BEGIN:VEVENT/g)).toHaveLength(2);
   expect(calendar).toContain('DTSTART:20260914T000000Z');

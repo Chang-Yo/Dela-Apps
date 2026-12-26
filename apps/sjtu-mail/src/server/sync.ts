@@ -297,7 +297,7 @@ async function connect(mail: Mailbox, input: unknown): Promise<MailResult> {
     client.close();
   }
   mail.stopSync();
-  await mail.context.secrets.store('account', JSON.stringify(credential));
+  await mail.context.secrets.set('account', JSON.stringify(credential));
   if (!existing) {
     try {
       mail.db
@@ -324,7 +324,7 @@ export async function changeAccount(
   try {
     if (method === 'disconnect') {
       if (
-        !(await mail.context.dialog.confirm(
+        !(await mail.context.dialogs.confirm(
           '退出邮箱？',
           '将从本机移除此邮箱的凭据、已同步邮件、回收站和所有未发送的本地草稿（含附件）。服务器上的邮件会保留。',
         ))
@@ -355,7 +355,7 @@ export async function changeAccount(
   } finally {
     mail.changingAccount = false;
   }
-  if (result.ok) await mail.context.invalidate();
+  if (result.ok) await mail.context.refresh('account');
   return result;
 }
 

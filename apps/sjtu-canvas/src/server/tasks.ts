@@ -1,8 +1,20 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { AppTask, AppTaskGroup } from '@dela-agent/sdk';
+
 import type { CanvasClient, Row } from './api';
 
-const progress = (status: AppTask['status'], statusLabel: string) => ({ status, statusLabel });
+type Course = { id: string; label: string };
+type Assignment = {
+  externalId: string;
+  title: string;
+  time: { kind: 'due'; at: string } | null;
+  status: 'done' | 'unknown' | 'open';
+  statusLabel: string;
+  completedAt: string | null;
+  url?: string;
+  bodyHtml?: string;
+  createdAt: string;
+};
+const progress = (status: Assignment['status'], statusLabel: string) => ({ status, statusLabel });
 
 /** 仅按 Canvas 明确返回的提交事实判定；成绩（包括零分）本身不代表完成。 */
 export function canvasTodoStatus(assignment: Record<string, unknown>) {
@@ -44,9 +56,9 @@ export function taskCache(db: DatabaseSync, client: CanvasClient) {
     tasks TEXT NOT NULL
   )`);
 
-  function remember(group: AppTaskGroup, assignments: Row[]): AppTask[] {
+  function remember(group: Course, assignments: Row[]): Assignment[] {
     const now = new Date().toISOString();
-    const tasks = assignments.flatMap((a): AppTask[] => {
+    const tasks = assignments.flatMap((a): Assignment[] => {
       if (typeof a.id !== 'number' || a.published === false) return [];
       const sub = a.submission as Record<string, unknown> | undefined;
       return [
@@ -74,7 +86,7 @@ export function taskCache(db: DatabaseSync, client: CanvasClient) {
     return tasks;
   }
 
-  async function list(group: AppTaskGroup) {
+  async function list(group: Course) {
     const rows = await client.list(
       `courses/${Number(group.id)}/assignments?include[]=submission&per_page=50`,
     );
@@ -86,7 +98,7 @@ export function taskCache(db: DatabaseSync, client: CanvasClient) {
       .prepare('SELECT * FROM canvas_assignments')
       .all()
       .flatMap((row) => {
-        const tasks: AppTask[] = JSON.parse(String(row.tasks));
+        const tasks: Assignment[] = JSON.parse(String(row.tasks));
         return tasks.map(({ bodyHtml: _body, ...task }) => ({
           ...task,
           courseId: Number(row.course_id),

@@ -29,10 +29,7 @@ startApp(async (context) => {
           throw new Error('未知的课表操作');
       }
     },
-    async provide(method) {
-      if (method === 'account') return api.account();
-      throw new Error('未知的课表宿主操作');
-    },
+    provide: { account: () => api.account() },
     dispose: () => server.close(),
   };
 });

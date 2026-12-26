@@ -24,7 +24,7 @@ it('用用户选择的目录导出所有楼层和去重后的附件，保留原�
   const folder = await directory();
   await writeFile(join(folder, '水源.md'), '已有内容');
   const { context, call, fetch } = setup();
-  vi.mocked(context.workspace.chooseDirectory).mockResolvedValueOnce(folder);
+  vi.mocked(context.dialogs.openDirectory).mockResolvedValueOnce(folder);
   const first = {
     id: 1,
     username: 'alice',
@@ -92,13 +92,13 @@ it('论坛标题不能跳出用户选择目录，失败时清除本次新建的�
   expect(await readdir(folder)).toEqual(before);
 });
 
-it('已授权的本地项目只返回名称和编号，选择或新建后通知工作台刷新', async () => {
+it('页面只收到项目名和编号，后端按项目编号取得导出位置', async () => {
   const folder = await directory();
   const { context, fetch, call } = setup();
   const project = { id: 'sample-project', name: '课程资料', path: folder };
-  context.projects.list = vi.fn(async () => [project]);
-  context.projects.changed = vi.fn(async () => {});
-  context.projects.create = vi.fn(async () => project);
+  context.workspace.listProjects = vi.fn(async () => [project]);
+  context.workspace.projectDirectory = vi.fn(async () => folder);
+  context.workspace.createProject = vi.fn(async () => project);
   expect(await call('projects', undefined)).toEqual([{ id: 'sample-project', name: '课程资料' }]);
   const post = { id: 1, username: 'alice', post_number: 1, cooked: '<p>期末总结</p>' };
   const data = { id: 42, title: '../../课程', post_stream: { stream: [1], posts: [post] } };
@@ -109,22 +109,24 @@ it('已授权的本地项目只返回名称和编号，选择或新建后通知�
   })) as { name: string };
   expect(file.name).not.toMatch(/[\\/]/);
   expect(await readFile(join(folder, file.name), 'utf8')).toContain('期末总结');
-  expect(context.projects.list).toHaveBeenCalledTimes(2);
-  expect(context.projects.create).not.toHaveBeenCalled();
+  expect(context.workspace.projectDirectory).toHaveBeenCalledWith(project.id);
+  expect(context.workspace.createProject).not.toHaveBeenCalled();
   const copy = (await call('exportToProject', {
     topicId: 42,
     target: { kind: 'new', name: ' 课程资料 ' },
   })) as { name: string };
   expect(copy.name).toMatch(/\(2\)\.md$/);
-  expect(context.projects.create).toHaveBeenCalledWith('课程资料');
-  expect(context.projects.changed).toHaveBeenCalledTimes(2);
-  expect(context.workspace.chooseDirectory).not.toHaveBeenCalled();
+  expect(context.workspace.createProject).toHaveBeenCalledWith('课程资料');
+  expect(context.workspace.projectDirectory).toHaveBeenCalledTimes(2);
+  expect(context.dialogs.openDirectory).not.toHaveBeenCalled();
 });
 
 it('目录取消、项目删除、伪造路径或异常名称都不会下载帖子或写入项目', async () => {
   const { context, fetch, call } = setup();
-  context.projects.list = vi.fn(async () => []);
-  context.projects.create = vi.fn(async () => {
+  context.workspace.projectDirectory = vi.fn(async () => {
+    throw Error('本地项目不存在');
+  });
+  context.workspace.createProject = vi.fn(async () => {
     throw Error('意外的新建项目');
   });
   const run = (target: unknown) => call('exportToProject', { topicId: 42, target });
@@ -134,19 +136,19 @@ it('目录取消、项目删除、伪造路径或异常名称都不会下载帖�
   await expect(run({ kind: 'folder', path: '../escape' })).rejects.toThrow();
   for (const name of ['../escape', '.hidden', '..', 'foo\\bar', 'C:temp'])
     await expect(run({ kind: 'new', name })).rejects.toThrow();
-  expect(context.projects.create).not.toHaveBeenCalled();
-  expect(context.workspace.chooseDirectory).toHaveBeenCalledTimes(1);
+  expect(context.workspace.createProject).not.toHaveBeenCalled();
+  expect(context.dialogs.openDirectory).toHaveBeenCalledTimes(1);
   expect(fetch).not.toHaveBeenCalled();
 });
 
 it('读取帖子失败时不创建空项目', async () => {
   const { context, fetch, call } = setup();
-  context.projects.create = vi.fn(async () => {
+  context.workspace.createProject = vi.fn(async () => {
     throw Error('意外的新建项目');
   });
   fetch.mockResolvedValueOnce(new Response('未找到', { status: 404 }));
   await expect(
     call('exportToProject', { topicId: 42, target: { kind: 'new', name: '课程资料' } }),
   ).rejects.toThrow();
-  expect(context.projects.create).not.toHaveBeenCalled();
+  expect(context.workspace.createProject).not.toHaveBeenCalled();
 });

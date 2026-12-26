@@ -68,17 +68,18 @@ export async function exportTopic(
   // 路径只信任宿主返回的目录。导出时再核对一次项目，避免使用已移除的项目。
   let parent: string | null = null;
   if (target.kind === 'folder') {
-    parent = await context.workspace.chooseDirectory();
+    parent = await context.dialogs.openDirectory();
     if (!parent) return null;
   } else if (target.kind === 'project') {
-    const project = (await context.projects.list()).find((item) => item.id === target.id);
-    if (!project) throw new Error('本地项目不存在，请重新选择');
-    parent = project.path;
+    parent = await context.workspace.projectDirectory(target.id);
   }
   signal.throwIfAborted();
   const topic = await onlineTopic(api, topicId, signal);
   signal.throwIfAborted();
-  if (target.kind === 'new') parent = (await context.projects.create(target.name)).path;
+  if (target.kind === 'new')
+    parent = await context.workspace.projectDirectory(
+      (await context.workspace.createProject(target.name)).id,
+    );
   if (!parent || !isAbsolute(parent)) throw new Error('导出位置无效');
   const path = await writeTopicMarkdown(
     topicId,
@@ -103,7 +104,6 @@ export async function exportTopic(
     },
     signal,
   );
-  if (target.kind !== 'folder') await context.projects.changed();
   return path;
 }
 

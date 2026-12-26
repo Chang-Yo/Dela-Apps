@@ -495,26 +495,7 @@ export function coursesStore(db: DatabaseSync, client: CanvasClient, tasks: Canv
     });
   }
 
-  // 全局搜索只查本地文件名。instr 按原文匹配，百分号、下划线和感叹号均为普通字符。
-  function searchFiles(query: string, limit: number) {
-    const rows = db
-      .prepare(`SELECT s.id, s.course_id, json_extract(s.data,'$.title') AS title,
-        json_extract(c.data,'$.name') AS course_name
-      FROM canvas_sources AS s LEFT JOIN canvas_courses AS c ON c.id=s.course_id
-      WHERE json_extract(s.data,'$.kind')='file'
-        AND instr(lower(json_extract(s.data,'$.title')),lower(?))>0
-      ORDER BY s.id LIMIT ?`)
-      .all(query, limit);
-    return rows.map((item) => ({
-      id: String(item.id),
-      title: String(item.title),
-      subtitle: item.course_name === null ? null : String(item.course_name),
-      params: { sourceId: String(item.id), courseId: Number(item.course_id) },
-    }));
-  }
-
   return {
-    searchFiles,
     getCanvasState,
     storeCanvasCourses,
     syncCanvasCourses,

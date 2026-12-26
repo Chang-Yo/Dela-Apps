@@ -17,16 +17,18 @@ const confirm = vi.fn<(title: string, text: string) => Promise<boolean>>();
 const host = vi.fn(async (method: string, payload?: unknown) => {
   const { key, value } = (payload ?? {}) as { key: string; value: string };
   switch (method) {
+    case 'permissions.query':
+      return manifest.permissions.includes(String(payload));
     case 'secrets.get':
       return credentials.get(key) ?? null;
     case 'secrets.has':
       return credentials.has(key);
-    case 'secrets.store':
+    case 'secrets.set':
       return writeCredential(key, value);
     case 'secrets.delete':
       credentials.delete(key);
       return;
-    case 'dialog.confirm': {
+    case 'dialogs.confirm': {
       const { title, detail } = payload as { title: string; detail: string };
       return confirm(title, detail);
     }
@@ -42,7 +44,7 @@ const host = vi.fn(async (method: string, payload?: unknown) => {
       const response = await request(input.url, input);
       return { status: response.status, headers: {}, body: await response.text() };
     }
-    case 'app.invalidate':
+    case 'app.refresh':
       return;
     case 'workbench.openExternal':
       return;
@@ -50,7 +52,13 @@ const host = vi.fn(async (method: string, payload?: unknown) => {
       throw new Error('Unexpected SDK operation');
   }
 });
-const context = serverContext(manifest, host as Call, new AbortController().signal, () => {});
+const context = serverContext(
+  { ...manifest, capabilities: ['library', 'notifications'] },
+  host as Call,
+  new AbortController().signal,
+  () => {},
+  () => () => {},
+);
 const { connect: connectJcourse, jcourseUser } = community(context);
 const jcourseCommands = commands(context);
 const call = backend(context);

@@ -247,7 +247,6 @@ export function PanView({ projectId }: { projectId?: string }) {
                       <strong className="truncate text-sm font-medium">{project.name}</strong>
                       {project === focus && <Badge size="2xs">当前项目</Badge>}
                     </div>
-                    <p className="mt-1 break-all text-xs text-ink-3">{project.path}</p>
                   </div>
                 </div>
                 <div className="ml-auto flex gap-2">

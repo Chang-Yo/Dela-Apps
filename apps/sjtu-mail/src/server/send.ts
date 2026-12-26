@@ -77,7 +77,7 @@ export async function sendMessage(mail: Mailbox, input: unknown): Promise<MailRe
       '',
       cleanLabel(draft.text.slice(0, 240)) + (draft.text.length > 240 ? '…' : ''),
     ].join('\n');
-    if (!(await mail.context.dialog.confirm('确认发送这封邮件？', detail))) {
+    if (!(await mail.context.dialogs.confirm('确认发送这封邮件？', detail))) {
       return { ok: false, error: '已取消发送，邮件已保存为本地草稿' };
     }
     if (mail.context.signal.aborted) return { ok: false, error: '邮箱应用已停用' };

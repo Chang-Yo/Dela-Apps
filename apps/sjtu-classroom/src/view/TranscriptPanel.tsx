@@ -1,5 +1,5 @@
 import { ready } from '@dela-agent/sdk/client';
-import type { HostFile } from '@dela-agent/sdk';
+import type { FileResource } from '@dela-agent/sdk';
 import { useState } from 'react';
 import { FileOutput, Play, RotateCcw } from 'lucide-react';
 import { errorMessage } from './bridge';
@@ -35,7 +35,7 @@ function TranscriptReader({ course, video }: { course: VideoCourse; video: Class
     transcript?.segments.filter((segment) =>
       segment.text.toLocaleLowerCase().includes(keyword.toLocaleLowerCase()),
     ) ?? [];
-  const [file, setFile] = useState<HostFile | null>(null);
+  const [file, setFile] = useState<FileResource | null>(null);
   const exportText = async () => {
     setExporting(true);
     try {
@@ -60,9 +60,9 @@ function TranscriptReader({ course, video }: { course: VideoCourse; video: Class
           <Button
             size="sm"
             variant="link"
-            onClick={() => void ready.then((api) => api.host.editor.openDocument(file))}
+            onClick={() => void ready.then((api) => api.host.workbench.openDocument(file))}
           >
-            打开已导出的文稿
+            预览文稿副本
           </Button>
         )}
         <p className="mb-2 truncate text-xs text-ink-3">{lectureTitle(video)}</p>

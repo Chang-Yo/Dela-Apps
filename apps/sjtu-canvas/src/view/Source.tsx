@@ -1,5 +1,4 @@
 import type { PageContext } from '@dela-agent/sdk/client';
-import type { HostFile } from '@dela-agent/sdk';
 import { Button } from '@kynthos/ui/Button';
 import { EmptyState } from '@kynthos/ui/EmptyState';
 import { showToast } from '../../../../shared/feedback';
@@ -96,7 +95,7 @@ export function Source({
     enabled: !file,
   });
   const save = useMutation({
-    mutationFn: () => api.backend.call<HostFile | null>('export', sourceId),
+    mutationFn: () => api.backend.call<{ name: string } | null>('export', sourceId),
     onSuccess: (result) => {
       if (result) showToast({ tone: 'success', title: '已保存 ' + result.name });
     },
@@ -115,7 +114,7 @@ export function Source({
         <EmptyState
           icon={FileText}
           title={item?.name || '课程文件'}
-          description="使用 Dela 编辑器预览，或另存到本地。"
+          description="使用 Delion 编辑器预览，或另存到本地。"
           action={
             <div className="flex flex-wrap items-center justify-center gap-2">
               <Button size="sm" disabled={open.isPending} onClick={() => open.mutate(undefined)}>

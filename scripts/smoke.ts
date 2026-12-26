@@ -15,6 +15,7 @@ const publisher =
   process.env.DELA_SMOKE_PUBLISHER ??
   'ec1f2d68236007ed3487d7f1747ea0eb25190e2ee48e5789b6e88932e9a6f077';
 const required = new Map([
+  ['delion.proofreader', null],
   ['sjtu.academics', 'academics_study_progress'],
   ['sjtu.campus', null],
   ['sjtu.canvas', 'get_canvas_status'],
@@ -89,8 +90,17 @@ function emptyHost(app: InstalledApp, data: string) {
     switch (method) {
       case 'app.identity': {
         const { id, name, version } = app.manifest;
-        return { id, name, version, permissions: app.grants };
+        return {
+          id,
+          name,
+          version,
+          capabilities: ['workspace', 'editor', 'agent', 'workbench', 'notifications', 'library'],
+        };
       }
+      case 'permissions.query':
+        return app.grants.includes(String(input));
+      case 'editor.getSelection':
+        return null;
       case 'storage.directory':
         return data;
       case 'storage.get':
@@ -99,7 +109,7 @@ function emptyHost(app: InstalledApp, data: string) {
       case 'browser.hasCookies':
       case 'secrets.has':
         return false;
-      case 'projects.list':
+      case 'workspace.listProjects':
       case 'connections.list':
         return [];
       case 'connections.call': {
@@ -132,6 +142,9 @@ function emptyHost(app: InstalledApp, data: string) {
 async function probe(id: string, call: Call) {
   const provide = (method: string, input?: unknown) => call('host.provide', { method, input });
   switch (id) {
+    case 'delion.proofreader':
+      await assert.rejects(call('read', 'selection'), /文档/);
+      break;
     case 'sjtu.campus':
     case 'sjtu.canvas':
     case 'sjtu.shuiyuan':
@@ -145,7 +158,7 @@ async function probe(id: string, call: Call) {
       assert.equal(await call('configured'), false);
       break;
     case 'sjtu.jwc':
-      assert.deepEqual(await provide('search.query', { query: '考试', limit: 1 }), []);
+      assert.equal(await provide('account'), 'students');
       break;
     case 'sjtu.mail':
       assert.partialDeepStrictEqual(await call('state'), {

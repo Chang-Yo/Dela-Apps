@@ -95,7 +95,8 @@ export async function viewAsset(
   credential: Credential,
   signal: AbortSignal,
 ): Promise<string | null> {
-  if (!context.capabilities.has('media')) throw new Error('请在应用管理中允许水源加载媒体');
+  if (!(await context.permissions.query('resources.url')))
+    throw new Error('请在应用管理中允许水源加载媒体');
   const asset = await fetchShuiyuanAsset(initial, credential, 'view', signal);
   if (!asset) return null;
   const { url, headers, response, type } = asset;
@@ -111,5 +112,5 @@ export async function viewAsset(
     if (bytes) return 'data:' + type + ';base64,' + bytes.toString('base64');
   } else await response.body?.cancel();
   signal.throwIfAborted();
-  return context.media.issue(url.href, headers);
+  return (await context.resources.url({ url: url.href, headers })).url;
 }

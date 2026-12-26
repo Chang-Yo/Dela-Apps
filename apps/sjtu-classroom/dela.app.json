@@ -1,8 +1,8 @@
 {
   "id": "sjtu.classroom",
   "name": "课堂视频",
-  "version": "1.2.0",
-  "apiVersion": 1,
+  "version": "2.0.0",
+  "apiVersion": 2,
   "icon": "assets/icon.svg",
   "runtime": {
     "location": "local",
@@ -31,7 +31,7 @@
   "permissions": [
     "connections:sjtu.campus/classroom.read",
     "connections:sjtu.campus/classroom.media",
-    "workspace.export",
-    "editor.openDocument"
+    "dialogs.files",
+    "workbench.openDocument"
   ]
 }

@@ -142,7 +142,7 @@ export function video(
   async function login(url: string, hidden: boolean) {
     reset();
     const address = await open(
-      { url, title: '登录课堂视频', hidden, probe: true },
+      { url, title: '登录课堂视频', background: hidden },
       async () => !!(await identity()),
     );
     if (!address) throw loginError();
@@ -201,18 +201,26 @@ export function video(
       return checked(url, await account());
     },
     async media(input: unknown, recipient: string) {
-      const videoId = id.parse(input);
+      const request =
+        typeof input === 'object'
+          ? z.strictObject({ download: id, view: id }).parse(input)
+          : undefined;
+      const videoId = request?.download ?? id.parse(input);
       const owner = await account();
       const current = await streams(videoId, owner);
       if (!current.length) throw new Error('暂未获取到可播放录像，请稍后重试');
+      if (request) {
+        const item = current.find((item) => item.view === request.view);
+        if (!item) throw new Error('未找到此画面');
+        return item.url;
+      }
       return Promise.all(
         current.map(async ({ url, view, duration }) => ({
           view,
           duration,
-          playbackUrl: await ctx.media.issue(url, undefined, {
-            recipient,
-            refresh: { owner, videoId, view },
-          }),
+          playbackUrl: (
+            await ctx.resources.url({ url, recipient, refresh: { owner, videoId, view } })
+          ).url,
         })),
       );
     },

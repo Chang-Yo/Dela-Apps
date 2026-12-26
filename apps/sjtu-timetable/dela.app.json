@@ -1,8 +1,8 @@
 {
   "id": "sjtu.timetable",
   "name": "课表",
-  "version": "1.1.0",
-  "apiVersion": 1,
+  "version": "2.0.0",
+  "apiVersion": 2,
   "icon": "assets/icon.svg",
   "runtime": {
     "location": "local",
@@ -29,7 +29,7 @@
     ]
   },
   "permissions": [
-    "workspace.export",
+    "dialogs.files",
     "connections:sjtu.campus/teaching.read",
     "connections:sjtu.campus/graduate.read"
   ]

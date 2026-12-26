@@ -134,13 +134,13 @@ export function tools(api: CanvasBackend, context: AppContext) {
         ...params,
         title: source.title,
         kind: source.kind,
-        link: await context.workbench.link('main', params),
+        link: await context.workbench.createLink('main', params),
       };
       signal.throwIfAborted();
       if (source.kind === 'file') {
         const file = await files.read(source);
         signal.throwIfAborted();
-        return result({ ...details, ref: await context.agent.file(file.path) });
+        return result({ ...details, ref: await context.resources.file(file) });
       }
       const text = markdown(await courses.readCanvasPage(sourceId));
       return result({
@@ -240,7 +240,7 @@ export function tools(api: CanvasBackend, context: AppContext) {
     async ({ sourceId, name }) => {
       const session = api.session();
       session.courses.getSource(sourceId);
-      const directory = await context.workspace.chooseDirectory();
+      const directory = await context.dialogs.openDirectory();
       if (!directory) return result({ cancelled: true });
       session.signal.throwIfAborted();
       const path = await session.files.exportSource(sourceId, directory, name);

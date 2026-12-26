@@ -3,7 +3,7 @@ name: mail
 description: 检索交大邮箱，阅读邮件和附件，起草回复，交由用户确认发送。Find emails, read messages and attachments, and prepare drafts for review.
 ---
 
-Discover the app's MCP tools with `tool_search`. If no account is connected, ask the user to sign in on the Dela mail page. Never request passwords or read credential files.
+Discover the app's MCP tools with `tool_search`. If no account is connected, ask the user to sign in on the Delion mail page. Never request passwords or read credential files.
 
 Use `list_mail_folders` for folder IDs, unread counts and synchronization times. Use `search_mail` with optional keywords, sender, folder ID and UTC dates. The start is inclusive and the end exclusive. Search covers recent cached mail only. Mention the coverage when a search misses an expected message.
 

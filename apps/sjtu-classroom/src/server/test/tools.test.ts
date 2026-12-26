@@ -4,7 +4,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { serverContext, type Call } from '@dela-agent/sdk';
 import { tools } from '../tools';
 import { classroom } from '../api';
-import { parseTranscript, formatTranscript } from '../transcript';
+import { parseTranscript } from '../transcript';
 
 const data = {
   afterAssemblyList: [
@@ -22,8 +22,9 @@ async function connect() {
       method: string,
       arg: { name?: string; input?: string; view?: string; params?: unknown },
     ) => {
-      if (method === 'workbench.link') return 'https://app.dela.invalid/sjtu.classroom/main/token';
-      if (method === 'workspace.exportFiles') return null;
+      if (method === 'workbench.createLink')
+        return 'https://app.dela.invalid/sjtu.classroom/main/token';
+      if (method === 'dialogs.openDirectory') return null;
       if (method !== 'connections.call' || arg.name !== 'sjtu.campus/classroom.read')
         throw new Error('Unexpected capability');
       const url = new URL(arg.input!);
@@ -40,10 +41,11 @@ async function connect() {
     },
   );
   const context = serverContext(
-    { id: 'sjtu.classroom', name: '课堂视频', version: '1.0.0', permissions: [] },
+    { id: 'sjtu.classroom', name: '课堂视频', version: '2.0.0', capabilities: [] },
     invoke as Call,
     new AbortController().signal,
     () => {},
+    () => () => {},
   );
   const api = classroom(context);
   const server = tools(api, context);
@@ -79,7 +81,7 @@ it('页面和 MCP 共用同一段文稿，时间区间左闭右开，引用带�
     text: '[00:00:40.000–00:01:05.000] 第一段\n\n[00:01:30.000–00:01:33.000] 第二段\n',
     playback: 'https://app.dela.invalid/sjtu.classroom/main/token',
   });
-  expect(invoke).toHaveBeenCalledWith('workbench.link', {
+  expect(invoke).toHaveBeenCalledWith('workbench.createLink', {
     view: 'main',
     params: { courseId: 11, videoId: 22, seconds: 60 },
   });
@@ -105,12 +107,7 @@ it('下载只提交选课范围内有文稿的节次，用户取消后不报告�
       { videoId: 24, status: 'not_in_course' },
     ],
   });
-  expect(invoke).toHaveBeenCalledWith('workspace.exportFiles', [
-    {
-      name: '示例课程-08_00-22.txt',
-      text: formatTranscript(parseTranscript(data, 22)!, '示例课程 · 08:00 · 第 1 节'),
-    },
-  ]);
+  expect(invoke).toHaveBeenCalledWith('dialogs.openDirectory');
 });
 it('并发读取只请求一次，完成后不跨请求保留文稿', async () => {
   const { api, invoke } = await connect();

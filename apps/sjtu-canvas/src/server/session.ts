@@ -1,4 +1,4 @@
-import type { AppContext, AppTaskGroup } from '@dela-agent/sdk';
+import type { AppContext, FileResource } from '@dela-agent/sdk';
 import { createHmac, randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -32,16 +32,17 @@ async function open(context: AppContext, credentials: z.infer<typeof credential>
     const client = canvasClient(token, signal);
     const tasks = taskCache(db, client);
     const courses = coursesStore(db, client, tasks);
+    const references = new Map<string, FileResource>();
     const files = courseFiles(root, directory, courses, client, signal);
     const notices = noticeCache(db, courses);
     if (initial) courses.storeCanvasCourses(initial);
-    async function groups(): Promise<AppTaskGroup[]> {
+    async function groups() {
       return (await courses.listTodoCanvasCourses()).map((course) => ({
         id: String(course.id),
         label: course.name,
       }));
     }
-    return { account, client, tasks, courses, files, notices, groups, signal, dispose };
+    return { account, client, tasks, courses, files, references, notices, groups, signal, dispose };
   } catch (error) {
     dispose();
     throw error;
@@ -52,7 +53,9 @@ export type CanvasSession = Awaited<ReturnType<typeof open>>;
 
 /** 同一时间只有一个连接。先验证身份与课程权限，任一步失败都保留之前的令牌。 */
 export async function sessions(context: AppContext) {
-  const stored = context.capabilities.has('secrets') ? await context.secrets.get(secret) : null;
+  const stored = (await context.permissions.query('secrets'))
+    ? await context.secrets.get(secret)
+    : null;
   let active = stored ? await open(context, credential.parse(JSON.parse(stored))) : null;
   let changing = false;
   async function change(input: string | null) {
@@ -65,7 +68,10 @@ export async function sessions(context: AppContext) {
         active = null;
         return;
       }
-      if (!context.capabilities.has('secrets') && !(await context.permissions.request('secrets')))
+      if (
+        !(await context.permissions.query('secrets')) &&
+        !(await context.permissions.request('secrets'))
+      )
         throw new Error('请允许 Canvas 保存本应用的密钥');
       const token = credential.shape.token.parse(input);
       const client = canvasClient(token, context.signal);
@@ -80,7 +86,7 @@ export async function sessions(context: AppContext) {
       const account = createHmac('sha256', salt).update(String(profile.id)).digest('hex');
       const next = await open(context, { account, token }, rows);
       try {
-        await context.secrets.store(secret, JSON.stringify({ account, token }));
+        await context.secrets.set(secret, JSON.stringify({ account, token }));
       } catch (error) {
         next.dispose();
         throw error;

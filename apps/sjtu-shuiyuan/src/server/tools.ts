@@ -161,7 +161,7 @@ export function tools(api: Shuiyuan, context: AppContext) {
         return {
           ...detail,
           url: shuiyuanTopicUrl(topicId) + (postNumber ? '/' + postNumber : ''),
-          link: await context.workbench.link('main', { topicId, postNumber }),
+          link: await context.workbench.createLink('main', { topicId, postNumber }),
           posts: detail.posts.map(slimPost),
           continuation: remaining.length
             ? { nextPostIds: remaining.slice(0, 50), remainingCount: remaining.length }

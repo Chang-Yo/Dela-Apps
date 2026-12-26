@@ -1,8 +1,8 @@
 {
   "id": "sjtu.academics",
   "name": "学业成绩",
-  "version": "1.0.1",
-  "apiVersion": 1,
+  "version": "2.0.0",
+  "apiVersion": 2,
   "icon": "assets/icon.svg",
   "runtime": {
     "location": "local",
@@ -17,5 +17,5 @@
       }
     ]
   },
-  "permissions": ["connections:sjtu.campus/teaching.read", "workspace.export", "agent.files"]
+  "permissions": ["connections:sjtu.campus/teaching.read", "dialogs.files", "agent.files"]
 }

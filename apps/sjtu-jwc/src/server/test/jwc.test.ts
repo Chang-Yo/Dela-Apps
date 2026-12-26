@@ -1,6 +1,9 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, expect, it, vi, onTestFinished } from 'vitest';
 import { serverContext } from '@dela-agent/sdk';
-import { notice as appNotice, searchHit } from '@dela-agent/sdk/contributions';
+import { notice as appNotice } from '@dela-agent/sdk/contributions';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import manifest from '../../../dela.app.json';
@@ -31,22 +34,30 @@ function setup() {
   const session = new AbortController();
   const publish = vi.fn();
   const context = serverContext(
-    structuredClone(manifest),
+    { ...manifest, capabilities: [] },
     async (method) => {
       throw Error('意外的宿主调用 ' + method);
     },
     session.signal,
     publish,
+    () => () => {},
   );
   const storage = new Map<string, unknown>();
   context.storage.get = async <T>(key: string) => (storage.get(key) ?? null) as T | null;
   context.storage.set = async (key, value) => {
     storage.set(key, structuredClone(value));
   };
-  context.invalidate = vi.fn(async () => {});
-  context.workspace.exportBytes = vi.fn(async (name: string) => ({ name, id: 'attachment' }));
-  context.workbench.link = vi.fn(async () => 'https://app.dela.invalid/sjtu.jwc/main/notice');
-  context.media.issue = vi.fn(async () => 'dela-media://issued');
+  context.permissions.query = vi.fn(async (name) => name === 'notifications');
+  context.refresh = vi.fn(async () => {});
+  const folder = mkdtempSync(join(tmpdir(), 'delion-export-'));
+  onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+  context.dialogs.saveFile = vi.fn(async (name: string) => join(folder, name));
+  context.workbench.createLink = vi.fn(async () => 'https://app.dela.invalid/sjtu.jwc/main/notice');
+  context.resources.url = vi.fn(async () => ({
+    type: 'app-url' as const,
+    id: crypto.randomUUID(),
+    url: 'dela-media://issued',
+  }));
   const api = jwc(context);
   return { context, storage, session, publish, api, ...handlers(context, api) };
 }
@@ -80,28 +91,28 @@ it('北京时间刚跨日时按当地日期保留近两个月通知，宿主和�
   request
     .mockResolvedValueOnce(page(list(row(10), 'mxxsdtz/98.htm')))
     .mockResolvedValueOnce(page(list(row(9, '02', '2026.09') + row(8, '01', '2026.09'), '97.htm')));
-  const items = appNotice.array().parse(await provide('notifications.pull', { force: false }));
+  const items = appNotice.array().parse(await provide['notifications.pull']({ force: false }));
   expect(items.map((i) => i.id)).toEqual(['jwc:10', 'jwc:9']);
   expect(items[0]?.params).toEqual({ noticeId: 'jwc:10' });
-  expect(context.invalidate).not.toHaveBeenCalled();
+  expect(context.refresh).not.toHaveBeenCalled();
   expect(publish).toHaveBeenCalledWith(
     'notices',
     expect.arrayContaining([expect.objectContaining({ id: 'jwc:9' })]),
   );
   expect(request).toHaveBeenCalledTimes(2);
-  await provide('notifications.read', { id: 'jwc:9' });
+  await call('read', 'jwc:9');
   expect(await call('list', false)).toMatchObject([
     { readAt: null },
     { readAt: '2026-11-01T16:30:00.000Z' },
   ]);
   await call('read', null);
-  expect(context.invalidate).toHaveBeenCalledTimes(1);
-  expect(await provide('notifications.pull', { force: false })).toMatchObject([
+  expect(context.refresh).toHaveBeenCalledTimes(2);
+  expect(await provide['notifications.pull']({ force: false })).toMatchObject([
     { readAt: expect.any(String) },
     { readAt: expect.any(String) },
   ]);
   expect(request).toHaveBeenCalledTimes(2);
-  await expect(call('notifications.read', { id: null })).rejects.toThrow('未知');
+  await expect(call('notifications.pull', { force: true })).rejects.toThrow('未知');
 });
 
 it('同日新增文章只收集一次，刷新和已读同时到达不丢失，304 保留已读', async () => {
@@ -153,7 +164,7 @@ it('公众号外链由用户主动打开，后台只申请教务处的图片', a
   expect(await call('media', '/images/notice.png')).toBe('dela-media://issued');
   await expect(call('media', 'https://example.com/image')).rejects.toThrow('图片地址');
   await expect(call('media', 'https://sender@jwc.sjtu.edu.cn/copy')).rejects.toThrow('图片地址');
-  expect(context.media.issue).toHaveBeenCalledTimes(1);
+  expect(context.resources.url).toHaveBeenCalledTimes(1);
   expect(request).toHaveBeenCalledTimes(1);
 });
 
@@ -217,7 +228,7 @@ it('保留正文表格图片，下载仅使用后台一次性会话，错误的�
     status: 'invalid-code',
   });
   await expect(call('download', { token: first.token, code: '0000' })).rejects.toThrow('已过期');
-  expect(context.workspace.exportBytes).not.toHaveBeenCalled();
+  expect(context.dialogs.saveFile).not.toHaveBeenCalled();
   challenge();
   const second = (await call('captcha', attachment)) as { token: string };
   file();
@@ -229,10 +240,10 @@ it('保留正文表格图片，下载仅使用后台一次性会话，错误的�
     redirect: 'error',
     headers: { Cookie: 'JSESSIONID=synthetic; other=synthetic2' },
   });
-  expect(context.workspace.exportBytes).toHaveBeenCalledWith(
-    '说明.pdf',
-    Buffer.from('%PDF-1.7\n%%EOF').toString('base64'),
-  );
+  expect(context.dialogs.saveFile).toHaveBeenCalledWith('说明.pdf');
+  expect(
+    readFileSync((await vi.mocked(context.dialogs.saveFile).mock.results[0]!.value)!, 'utf8'),
+  ).toBe('%PDF-1.7\n%%EOF');
   expect(JSON.stringify([...storage])).not.toMatch(/synthetic|1234|codeValue/);
 });
 
@@ -266,12 +277,12 @@ it('拒绝未知附件与超大响应，导出名不能包含路径或伪装可�
     }),
   );
   await expect(api.download(first.token, '0000')).rejects.toThrow('过大');
-  expect(context.workspace.exportBytes).not.toHaveBeenCalled();
+  expect(context.dialogs.saveFile).not.toHaveBeenCalled();
   challenge();
   const second = await api.captcha('jwc:991', 'ABC');
   file();
   await api.download(second.token, '0000');
-  const name = vi.mocked(context.workspace.exportBytes).mock.calls[0]![0];
+  const name = vi.mocked(context.dialogs.saveFile).mock.calls[0]![0];
   expect(name).not.toMatch(/[/\\]/);
   expect(name).toMatch(/\.exe\.bin$/);
 });
@@ -299,7 +310,7 @@ it('托管 MCP 仅检索和阅读，正文以纯文本和工作台链接返回�
       attachments: ['说明.pdf'],
       link: 'https://app.dela.invalid/sjtu.jwc/main/notice',
     });
-    expect(context.workbench.link).toHaveBeenCalledWith('main', { noticeId: 'jwc:991' });
+    expect(context.workbench.createLink).toHaveBeenCalledWith('main', { noticeId: 'jwc:991' });
     expect((await api.list())[0]?.readAt).toBeNull();
     expect(request).toHaveBeenCalledTimes(2);
   } finally {
@@ -308,33 +319,15 @@ it('托管 MCP 仅检索和阅读，正文以纯文本和工作台链接返回�
   }
 });
 
-it('工作台检索只读已缓存标题和摘要，无缓存、输入为空或查询过期缓存时都不会联网', async () => {
-  const { provide, api } = setup();
-  const search = async (query: string, limit = 10) =>
-    searchHit.array().parse(await provide('search.query', { query, limit }));
-  expect(await search('通知')).toEqual([]);
-  expect(request).not.toHaveBeenCalled();
-  request.mockResolvedValueOnce(page(list(row(2) + row(1))));
-  await api.list();
-  vi.setSystemTime(Date.now() + 3600000);
-  expect(await search(' 摘要 ', 1)).toEqual([
-    { id: 'jwc:2', title: '通知 2', subtitle: '摘要 & 内容', params: { noticeId: 'jwc:2' } },
-  ]);
-  expect(await search('通知 1')).toHaveLength(1);
-  expect(await search('  ')).toEqual([]);
-  expect(await search('未收录')).toEqual([]);
-  expect(request).toHaveBeenCalledTimes(1);
-});
-
 it('用户取消保存时原验证码作废，不会自动再次下载', async () => {
   const { context, api } = setup();
   article();
   challenge();
   const { token } = await api.captcha('jwc:991', 'ABC');
   file();
-  vi.mocked(context.workspace.exportBytes).mockResolvedValueOnce(null);
+  vi.mocked(context.dialogs.saveFile).mockResolvedValueOnce(null);
   expect(await api.download(token, '1234')).toEqual({ status: 'canceled' });
   await expect(api.download(token, '1234')).rejects.toThrow('已过期');
-  expect(context.workspace.exportBytes).toHaveBeenCalledTimes(1);
+  expect(context.dialogs.saveFile).toHaveBeenCalledTimes(1);
   expect(request).toHaveBeenCalledTimes(5);
 });

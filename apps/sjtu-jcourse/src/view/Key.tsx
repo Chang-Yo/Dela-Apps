@@ -51,7 +51,7 @@ export function Key({
   return (
     <div className="grid w-full gap-3 text-sm">
       <p className="text-ink-2">
-        登录选课社区，创建个人 API Key 并粘贴到下方。密钥由 Dela 在本机加密保存。
+        登录选课社区，创建个人 API Key 并粘贴到下方。密钥由 Delion 在本机加密保存。
       </p>
       <Button
         className="justify-self-start"

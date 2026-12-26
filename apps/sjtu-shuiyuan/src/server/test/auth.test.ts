@@ -36,8 +36,8 @@ describe('单个水源授权', () => {
       clientId: new URL(url).searchParams.get('client_id'),
       boundAt: expect.any(String),
     });
-    expect(context.invalidate).toHaveBeenCalledOnce();
-    expect(await provide('account', undefined)).toBe('sample');
+    expect(context.refresh).toHaveBeenCalledOnce();
+    expect(await provide.account()).toBe('sample');
     expect(fetch).toHaveBeenCalledTimes(2);
     await expect(call('startAuth', undefined)).rejects.toThrow('请先解除');
     await expect(call('bind', ciphertext)).rejects.toThrow('请先点击');
@@ -60,13 +60,13 @@ describe('单个水源授权', () => {
     fetch.mockResolvedValueOnce(Response.json({ current_user: { unread_notifications: 5 } }));
     expect((await api.counts()).notifications).toBe(5);
     expect((await api.counts()).notifications).toBe(5);
-    vi.mocked(context.dialog.confirm).mockResolvedValueOnce(false);
+    vi.mocked(context.dialogs.confirm).mockResolvedValueOnce(false);
     expect(await api.unbind()).toBe(false);
     expect(fetch).toHaveBeenCalledTimes(1);
     fetch.mockResolvedValueOnce(new Response(null, { status: 500 }));
     await expect(api.unbind()).rejects.toThrow('撤销密钥失败');
     expect(secrets.size).toBe(1);
-    expect(context.invalidate).not.toHaveBeenCalled();
+    expect(context.refresh).not.toHaveBeenCalled();
     fetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
     expect(await api.unbind()).toBe(true);
     expect(fetch).toHaveBeenLastCalledWith(
@@ -74,7 +74,7 @@ describe('单个水源授权', () => {
       expect.objectContaining({ method: 'POST', redirect: 'error' }),
     );
     expect(secrets.size).toBe(0);
-    expect(context.invalidate).toHaveBeenCalledOnce();
+    expect(context.refresh).toHaveBeenCalledOnce();
     await expect(api.counts()).rejects.toThrow('尚未绑定');
     expect((await api.state()).connected).toBe(false);
   });

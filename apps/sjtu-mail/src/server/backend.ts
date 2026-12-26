@@ -17,7 +17,6 @@ import {
   purgeMailMessage,
   readMailMessage,
   restoreMailMessage,
-  searchMail,
 } from './api';
 import {
   deleteLocalDraft,
@@ -65,52 +64,18 @@ async function notifications(mail: Mailbox, force: boolean): Promise<AppNotice[]
     createdAt: row.date ?? account.created_at,
     params: { messageId: row.id },
     readAt: row.seen ? (row.date ?? account.created_at) : null,
-    category: 'message',
   }));
 }
 
-export function backend(mail: Mailbox): AppBackend {
+export function backend(mail: Mailbox) {
   const { db, context } = mail;
+  async function refreshNotices() {
+    if (await context.permissions.query('notifications')) await context.refresh('notifications');
+  }
   return {
-    async provide(method, input) {
-      switch (method) {
-        case 'account':
-          return mail.account?.identity ?? null;
-        case 'search.query': {
-          if (!mail.account || mail.changingAccount) return [];
-          const args = z
-            .strictObject({ query: z.string().max(500), limit: z.int().min(1).max(100) })
-            .parse(input);
-          return searchMail(mail, args).items.map((row) => ({
-            id: String(row.id),
-            title: row.subject?.trim().slice(0, 512) || '(无主题)',
-            subtitle:
-              (row.senderName?.trim() || row.senderAddress?.trim() || row.snippet?.trim())?.slice(
-                0,
-                512,
-              ) || null,
-            params: { messageId: row.id },
-          }));
-        }
-        case 'notifications.pull':
-          return notifications(mail, z.object({ force: z.boolean() }).parse(input).force);
-        case 'notifications.read': {
-          const { id } = z
-            .object({
-              id: z
-                .string()
-                .regex(/^[1-9]\d*$/)
-                .nullable(),
-            })
-            .parse(input);
-          const result = await markMailSeen(mail, id === null ? null : messageId.parse(Number(id)));
-          if (!result.ok) throw new Error(result.error);
-          context.publish('cacheChanged');
-          return;
-        }
-        default:
-          throw new Error('未知的宿主请求');
-      }
+    provide: {
+      account: () => mail.account?.identity ?? null,
+      'notifications.pull': ({ force }) => notifications(mail, force),
     },
     async call(method, input) {
       switch (method) {
@@ -131,7 +96,7 @@ export function backend(mail: Mailbox): AppBackend {
         case 'sync':
           if (!mail.activeSync && mail.account)
             void sync(mail)
-              .then(() => context.invalidate())
+              .then(refreshNotices)
               .catch(() => {});
           return;
         case 'folders':
@@ -154,7 +119,7 @@ export function backend(mail: Mailbox): AppBackend {
               : method === 'deleteMessage'
                 ? deleteMailMessage(mail, id)
                 : restoreMailMessage(mail, id);
-          if (result.ok) await context.invalidate();
+          if (result.ok) await refreshNotices();
           return result;
         }
         case 'trash':
@@ -163,7 +128,10 @@ export function backend(mail: Mailbox): AppBackend {
         case 'emptyTrash': {
           const title = method === 'purgeMessage' ? '彻底删除这封邮件？' : '清空全部已删除邮件？';
           if (
-            !(await context.dialog.confirm(title, '本地缓存删除后无法恢复，服务器上的邮件将保留。'))
+            !(await context.dialogs.confirm(
+              title,
+              '本地缓存删除后无法恢复，服务器上的邮件将保留。',
+            ))
           )
             return null;
           return purgeMailMessage(mail, method === 'purgeMessage' ? messageId.parse(input) : null);
@@ -190,7 +158,7 @@ export function backend(mail: Mailbox): AppBackend {
           return saveLocalDraft(mail, input);
         case 'deleteDraft':
           if (
-            !(await context.dialog.confirm('删除这份本地草稿？', '该草稿和附件将从本机永久移除。'))
+            !(await context.dialogs.confirm('删除这份本地草稿？', '该草稿和附件将从本机永久移除。'))
           )
             return false;
           deleteLocalDraft(mail, input);
@@ -201,5 +169,5 @@ export function backend(mail: Mailbox): AppBackend {
           throw new Error('未知的页面操作');
       }
     },
-  };
+  } satisfies AppBackend;
 }

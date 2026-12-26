@@ -40,7 +40,7 @@ export function tools(mail: Mailbox) {
   const { context } = mail;
   const server = new McpServer({ name: 'sjtu.mail', version: context.app.version });
   const requireAccount = () => {
-    if (!mail.account) throw new Error('请先在 Dela 邮箱页面连接账号');
+    if (!mail.account) throw new Error('请先在 Delion 邮箱页面连接账号');
   };
   server.registerTool(
     'list_mail_folders',
@@ -84,7 +84,7 @@ export function tools(mail: Mailbox) {
       )
         throw new Error('邮件不存在');
       const msg = await readMailMessage(mail, messageId);
-      const link = await context.workbench.link('main', { messageId });
+      const link = await context.workbench.createLink('main', { messageId });
       return response({
         messageId,
         subject: msg.subject,
@@ -125,7 +125,7 @@ export function tools(mail: Mailbox) {
           return name;
         });
         if (account.id !== mail.account?.id) throw new Error('邮箱已变更');
-        const ref = await context.agent.file(`${folder}/${name}`);
+        const ref = await context.resources.file({ path: `${folder}/${name}`, name });
         return response({ name, ref });
       } catch {
         await rm(destination, { recursive: true, force: true });
@@ -145,7 +145,7 @@ export function tools(mail: Mailbox) {
       const result = await prepareEmail(mail, input);
       return response({
         ...result,
-        link: await context.workbench.link('main', { draftId: result.draftId }),
+        link: await context.workbench.createLink('main', { draftId: result.draftId }),
       });
     },
   );

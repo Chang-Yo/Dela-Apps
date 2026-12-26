@@ -15,7 +15,7 @@ These tools use the campus app independently of jCourse. If the session has expi
 
 ## Community
 
-The community tools use a separate key that the user enters in Dela’s 选课社区 page. Use jcourse_me to check the connection. Official teaching queries still work without this key.
+The community tools use a separate key that the user enters in Delion’s 选课社区 page. Use jcourse_me to check the connection. Official teaching queries still work without this key.
 
 - Use jcourse_course_filters and jcourse_courses to find candidates. Use jcourse_teachers followed by jcourse_courses with teacher_id to narrow by instructor. Verify the name, teacher and term using jcourse_course.
 - Compare jcourse_reviews ordered by like_count and created_at, then check jcourse_review_trend. Report rating counts, dates and disagreements. Separate official information from reviews and your own estimates. Hot scores measure activity. Cite each course as https://course.sjtu.plus/course/<id>.
@@ -23,6 +23,6 @@ The community tools use a separate key that the user enters in Dela’s 选课�
 
 ## User-approved changes
 
-Read the latest state first. Identify the exact course, review or enrollment and its ID. Show the full proposed change, including text, rating, semester and any grade the user explicitly wants to publish. Ask the user to confirm that version before passing confirmed=true to jcourse_set_notification, jcourse_create_review, jcourse_update_review, jcourse_delete_review, jcourse_vote, jcourse_add_enrollment or jcourse_delete_enrollment. Dela shows a final confirmation. Honor cancellation. If an operation is interrupted, check the remote state before any retry.
+Read the latest state first. Identify the exact course, review or enrollment and its ID. Show the full proposed change, including text, rating, semester and any grade the user explicitly wants to publish. Ask the user to confirm that version before passing confirmed=true to jcourse_set_notification, jcourse_create_review, jcourse_update_review, jcourse_delete_review, jcourse_vote, jcourse_add_enrollment or jcourse_delete_enrollment. Delion shows a final confirmation. Honor cancellation. If an operation is interrupted, check the remote state before any retry.
 
 Community enrollment records do not change the student's official university registration. If manual entry is unavailable, offer [browser sync](https://course.sjtu.plus/course/mine?type=enrolled).

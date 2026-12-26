@@ -53,7 +53,7 @@ export function handlers(context: AppContext, api: Shuiyuan) {
           return api.notifications();
         case 'markNotificationsRead':
           await read(null);
-          await context.invalidate();
+          await context.refresh('notifications');
           return;
         case 'counts':
           return api.counts();
@@ -84,7 +84,7 @@ export function handlers(context: AppContext, api: Shuiyuan) {
           return api.setLiked(postId, liked);
         }
         case 'projects':
-          return (await context.projects.list()).map(({ id, name }) => ({ id, name }));
+          return (await context.workspace.listProjects()).map(({ id, name }) => ({ id, name }));
         case 'exportToProject': {
           const { topicId, target } = z
             .strictObject({
@@ -119,28 +119,12 @@ export function handlers(context: AppContext, api: Shuiyuan) {
           throw new Error('未知的水源页面操作');
       }
     },
-    async provide(method: string, input: unknown) {
-      switch (method) {
-        case 'account':
-          return (await api.state()).username;
-        case 'notifications.pull': {
-          if (!(await api.state()).connected) return [];
-          return notifications(await api.notifications());
-        }
-        case 'notifications.read': {
-          const { id } = z
-            .object({
-              id: z
-                .string()
-                .regex(/^[1-9][0-9]*$/)
-                .nullable(),
-            })
-            .parse(input);
-          return read(id);
-        }
-        default:
-          throw new Error('未知的水源宿主操作');
-      }
+    provide: {
+      account: async () => (await api.state()).username,
+      async 'notifications.pull'() {
+        if (!(await api.state()).connected) return [];
+        return notifications(await api.notifications());
+      },
     },
   };
 }

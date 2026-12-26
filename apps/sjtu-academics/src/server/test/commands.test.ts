@@ -14,9 +14,9 @@ const fetchMock = vi.fn<typeof fetch>();
 const fileRef = vi.fn();
 const call = vi.fn(async (method: string, input?: unknown) => {
   if (method === 'storage.directory') return root;
-  if (method === 'workspace.exportBytes') return null;
-  if (method === 'agent.file') {
-    fileRef(input);
+  if (method === 'dialogs.saveFile') return null;
+  if (method === 'resources.file') {
+    fileRef((input as { path: string }).path);
     return { type: 'app-file', id: 'fixture' };
   }
   if (method !== 'connections.call') throw new Error('Unexpected host operation');
@@ -36,7 +36,13 @@ const call = vi.fn(async (method: string, input?: unknown) => {
   return { status: response.status, body, headers: {} };
 });
 const commands = createCommands(
-  serverContext(manifest, call as Call, new AbortController().signal, () => {}),
+  serverContext(
+    { ...manifest, capabilities: ['library', 'notifications'] },
+    call as Call,
+    new AbortController().signal,
+    () => {},
+    () => () => {},
+  ),
 );
 
 beforeEach(async () => {
@@ -243,10 +249,7 @@ it('拒绝伪装成附件的登录页，保存副本通过宿主弹窗，取消�
     commands.download_plan.execute({ ...programInput, saveCopy: true }),
   ).resolves.toMatchObject({ cancelled: true, saved: false });
   expect(fileRef).not.toHaveBeenCalled();
-  expect(call).toHaveBeenCalledWith('workspace.exportBytes', {
-    name: program.fjm,
-    base64: Buffer.from('%PDF-1.7\nexample').toString('base64'),
-  });
+  expect(call).toHaveBeenCalledWith('dialogs.saveFile', program.fjm);
 });
 
 it('登录重定向交由校园连接处理，工具不跟随外部地址也不泄露原始响应', async () => {

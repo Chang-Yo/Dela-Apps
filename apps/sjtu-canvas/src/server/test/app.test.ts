@@ -1,5 +1,6 @@
 import { serverContext, type Call } from '@dela-agent/sdk';
-import { libraryEntry, notice, searchHit, task, taskGroup } from '@dela-agent/sdk/contributions';
+import { randomUUID } from 'node:crypto';
+import { libraryEntry, notice, fileResource } from '@dela-agent/sdk/contributions';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import {
@@ -55,6 +56,7 @@ const ticket = origin + '/login/otp?session_token=simulated';
 const storageUrl = 'https://files.s3.jcloud.sjtu.edu.cn/content?signature=simulated';
 
 function fixture(root: string) {
+  const references = new Map<string, string>();
   const credentials = new Map<string, string>();
   const storage = new Map<string, string>();
   const remote = {
@@ -73,7 +75,7 @@ function fixture(root: string) {
     switch (method) {
       case 'secrets.get':
         return credentials.get(key) ?? null;
-      case 'secrets.store':
+      case 'secrets.set':
         credentials.set(key, value);
         return;
       case 'secrets.delete':
@@ -86,20 +88,32 @@ function fixture(root: string) {
       case 'storage.set':
         storage.set(key, value);
         return;
-      case 'workspace.chooseDirectory':
+      case 'dialogs.openDirectory':
         return remote.destination;
-      case 'editor.openFile':
-      case 'app.invalidate':
+      case 'permissions.query':
+        return manifest.permissions.includes(String(input));
+      case 'workbench.openDocument':
+      case 'app.refresh':
         return;
-      case 'workbench.link':
+      case 'workbench.createLink':
         return 'dela://fixture';
-      case 'agent.file':
-        return { type: 'app-file', id: 'fixture' };
+      case 'resources.file': {
+        const file = z.object({ path: z.string() }).parse(input);
+        const id = randomUUID();
+        references.set(id, file.path);
+        return { type: 'app-file', id, name: file.path.split('/').at(-1) };
+      }
       default:
         throw new Error('Unexpected host operation ' + method);
     }
   });
-  const context = serverContext(manifest, calls as Call, new AbortController().signal, published);
+  const context = serverContext(
+    { ...manifest, capabilities: ['library', 'notifications'] },
+    calls as Call,
+    new AbortController().signal,
+    published,
+    () => () => {},
+  );
   vi.stubGlobal(
     'fetch',
     vi.fn(async (path: URL, init?: RequestInit) => {
@@ -160,7 +174,7 @@ function fixture(root: string) {
       }
     }),
   );
-  return { credentials, storage, remote, requests, published, calls, context };
+  return { credentials, storage, remote, requests, published, calls, context, references };
 }
 
 let root: string;
@@ -185,9 +199,9 @@ async function connect() {
 }
 
 it('验证成功后只写 SDK 密钥，错误的更新保留当前连接，重启时可离线读目录', async () => {
-  expect(await app.provide('account')).toBeNull();
+  expect(await app.provide.account()).toBeNull();
   await connect();
-  const account = await app.provide('account');
+  const account = await app.provide.account();
   expect(account).toMatch(/^[0-9a-f]{64}$/);
   expect(host.credentials.size).toBe(1);
   expect(
@@ -200,7 +214,7 @@ it('验证成功后只写 SDK 密钥，错误的更新保留当前连接，重�
   const count = host.requests.length;
   app.dispose();
   app = await canvas(host.context);
-  expect(await app.provide('account')).toBe(account);
+  expect(await app.provide.account()).toBe(account);
   expect(app.state().items.length).toBeGreaterThan(5);
   expect(host.requests).toHaveLength(count);
   await app.call('disconnect');
@@ -235,15 +249,15 @@ it('目录按分区增量更新，单个分区失败时保留文件、提交附�
     text: '<h2>大纲</h2>',
   });
   await app.call('archive', { id: 1, archived: true });
-  expect(await app.provide('tasks.groups')).toEqual([]);
+  expect(await app.session().groups()).toEqual([]);
   await app.call('syncCourses');
   expect(app.state().courses[0]?.archived).toBe(true);
 });
 
-it('作业和公告遵守 SDK 输出约束，Dela 已读状态不写回 Canvas', async () => {
+it('应用内作业和公告分别使用课程缓存与通知接口', async () => {
   await connect();
-  const groups = z.array(taskGroup).parse(await app.provide('tasks.groups'));
-  const tasks = z.array(task).parse(await app.provide('tasks.list', groups[0]));
+  const groups = await app.session().groups();
+  const tasks = await app.session().tasks.list(groups[0]!);
   expect(tasks).toHaveLength(1);
   expect(tasks[0]).toMatchObject({
     externalId: '1:45',
@@ -251,27 +265,29 @@ it('作业和公告遵守 SDK 输出约束，Dela 已读状态不写回 Canvas',
     time: { kind: 'due', at: timestamp },
   });
   const pull = async () =>
-    z.array(notice).parse(await app.provide('notifications.pull', { force: true }));
+    z.array(notice).parse(await app.provide['notifications.pull']({ force: true }));
   const notices = await pull();
   expect(notices[0]).toMatchObject({
     title: '期中考试安排',
     readAt: null,
     params: { courseId: 1, sourceId: 'canvas-discussion:1:900' },
   });
-  const count = host.requests.length;
-  await app.provide('notifications.read', { id: notices[0]!.id });
-  expect(host.requests).toHaveLength(count);
-  expect((await pull())[0]?.readAt).toBeTruthy();
+  expect((await pull())[0]?.id).toBe(notices[0]!.id);
 });
 
 it('课堂登录地址只签发给宿主认证的课堂连接，不允许页面或其他应用调用', async () => {
   await connect();
-  const params = { name: 'classroom.ticket', caller: 'sjtu.campus' };
+  const params = {
+    name: 'classroom.ticket',
+    caller: 'sjtu.campus',
+    input: undefined,
+    recipient: randomUUID(),
+  };
   await expect(app.call('connection.call', params)).rejects.toThrow('未知');
   await expect(
-    app.provide('connection.call', { ...params, caller: 'example.other' }),
+    app.provide['connection.call']({ ...params, caller: 'example.other' }),
   ).rejects.toThrow('未授权');
-  expect(await app.provide('connection.call', params)).toBe(ticket);
+  expect(await app.provide['connection.call'](params)).toBe(ticket);
   expect(host.requests.at(-1)?.url.searchParams.get('return_to')).toBe(
     origin + '/courses/1/external_tools/3',
   );
@@ -280,7 +296,7 @@ it('课堂登录地址只签发给宿主认证的课堂连接，不允许页面�
 
 it('资料库可读取 Markdown 和课件，文件下载去重且不会向对象存储转发令牌', async () => {
   await connect();
-  const entries = z.array(libraryEntry).parse(await app.provide('library.list', { force: false }));
+  const entries = z.array(libraryEntry).parse(await app.provide['library.list']({ force: false }));
   expect(manifest.contributes.library.linkOrigins).toEqual([origin]);
   expect(entries.find((item) => item.name === '课件.pdf')?.links).toEqual([
     origin + '/courses/1/files/77',
@@ -294,9 +310,8 @@ it('资料库可读取 Markdown 和课件，文件下载去重且不会向对象
   expect(entries.every((entry) => !entry.parentId || ids.has(entry.parentId))).toBe(true);
   const read = async (name: string) => {
     const id = entries.find((item) => item.name === name && item.kind === 'file')?.id;
-    return z
-      .object({ path: z.string(), name: z.string() })
-      .parse(await app.provide('library.read', { id }));
+    const ref = fileResource.parse(await app.provide['library.read']({ id: id! }));
+    return { path: host.references.get(ref.id)!, name: ref.name };
   };
   const page = await read('实验报告.md');
   expect(readFileSync(join(root, page.path), 'utf8')).toContain(
@@ -312,7 +327,10 @@ it('资料库可读取 Markdown 和课件，文件下载去重且不会向对象
   const count = host.requests.length;
   for (const link of ['/courses/1/files/77?verifier=fixture#file', '/files/77']) {
     await app.call('openLink', link);
-    expect(host.calls).toHaveBeenLastCalledWith('editor.openFile', a.path);
+    expect(host.calls).toHaveBeenLastCalledWith(
+      'workbench.openDocument',
+      expect.objectContaining({ name: a.name, type: 'app-file' }),
+    );
   }
   for (const link of [
     'https://other.example/files/77',
@@ -322,13 +340,13 @@ it('资料库可读取 Markdown 和课件，文件下载去重且不会向对象
     expect(await app.session().courses.linkedCanvasFile(new URL(link, origin))).toBeNull();
   }
   expect(host.requests).toHaveLength(count);
-  await expect(app.provide('library.read', { id: '../canvas.sqlite' })).rejects.toThrow(
+  await expect(app.provide['library.read']({ id: '../canvas.sqlite' })).rejects.toThrow(
     '资料不可用',
   );
 });
 
 it('@ 候选只列当前连接实际缓存的课件，不下载、不重复模块引用，也不把路径发送给 Agent', async () => {
-  const references = () => app.provide('library.references');
+  const references = () => app.provide['library.references']();
   expect(manifest.contributes.library.references).toBe(true);
   expect(await references()).toEqual([]);
   await connect();
@@ -339,9 +357,17 @@ it('@ 候选只列当前连接实际缓存的课件，不下载、不重复模�
   expect(host.requests).toHaveLength(requests);
   const file = await session.files.read(session.courses.getSource('canvas-file:77'));
   expect(file.path.startsWith(session.account + '/materials/')).toBe(true);
-  const expected = [{ path: file.path, title: '操作系统/第三章/课件.pdf' }];
+  const expected = [
+    {
+      resource: expect.objectContaining({ type: 'app-file', name: '课件.pdf' }),
+      title: '操作系统/第三章/课件.pdf',
+    },
+  ];
   const downloaded = host.requests.length;
-  expect(await references()).toEqual(expected);
+  const first = await references();
+  expect(first).toEqual(expected);
+  expect(await references()).toEqual(first);
+  expect(JSON.stringify(first)).not.toContain(file.path);
   await expect(app.call('library.references')).rejects.toThrow('未知');
   app.dispose();
   app = await canvas(host.context);
@@ -353,7 +379,6 @@ it('@ 候选只列当前连接实际缓存的课件，不下载、不重复模�
   await app.call('disconnect');
   expect(await references()).toEqual([]);
   expect(host.requests).toHaveLength(downloaded);
-  expect(host.calls.mock.calls.some(([method]) => method === 'agent.file')).toBe(false);
   expect(JSON.stringify(host.published.mock.calls)).not.toContain(file.path);
 });
 
@@ -362,12 +387,18 @@ it('正文里没有目录项的文件也能从已缓存版本重新定位，不�
   await app.call('openLink', '/courses/1/files/79/download?verifier=example');
   const count = host.requests.length;
   const file = host.calls.mock.calls.at(-1)?.[1];
-  expect(file).toEqual(expect.stringContaining('补充.pdf'));
-  expect(await app.provide('library.references')).toEqual([
-    { title: '操作系统/补充.pdf', path: file },
+  expect(file).toMatchObject({ type: 'app-file', name: '补充.pdf' });
+  expect(await app.provide['library.references']()).toEqual([
+    {
+      title: '操作系统/补充.pdf',
+      resource: expect.objectContaining({ type: 'app-file', name: '补充.pdf' }),
+    },
   ]);
   await app.call('openLink', '/files/79');
-  expect(host.calls).toHaveBeenLastCalledWith('editor.openFile', file);
+  expect(host.calls).toHaveBeenLastCalledWith(
+    'workbench.openDocument',
+    expect.objectContaining({ name: '补充.pdf' }),
+  );
   expect(JSON.stringify(app.session().courses.getSource('canvas-file:79'))).not.toContain(
     'verifier',
   );
@@ -376,7 +407,7 @@ it('正文里没有目录项的文件也能从已缓存版本重新定位，不�
 
 it('课件换版或新学期开始后，不再推荐原有缓存', async () => {
   await connect();
-  const references = () => app.provide('library.references');
+  const references = () => app.provide['library.references']();
   await app.call('openFile', 'canvas-file:77');
   expect(await references()).toHaveLength(1);
   host.remote.fileUpdatedAt = '2026-10-15T01:00:00Z';
@@ -395,14 +426,14 @@ it('本地文件丢失、截断或缓存目录被替换为链接时，跳过该�
   const path = join(root, file.path);
   const count = host.requests.length;
   writeFileSync(path, 'bad');
-  expect(await app.provide('library.references')).toEqual([]);
+  expect(await app.provide['library.references']()).toEqual([]);
   rmSync(path);
-  expect(await app.provide('library.references')).toEqual([]);
+  expect(await app.provide['library.references']()).toEqual([]);
   const outside = join(root, 'other');
   renameSync(dirname(path), outside);
   writeFileSync(join(outside, file.name), '%PDF-');
   symlinkSync(outside, dirname(path), process.platform === 'win32' ? 'junction' : 'dir');
-  expect(await app.provide('library.references')).toEqual([]);
+  expect(await app.provide['library.references']()).toEqual([]);
   expect(host.requests).toHaveLength(count);
 });
 
@@ -474,7 +505,7 @@ it('托管 MCP 真实握手、检索、页码、文件引用、目录选择与�
       nextOffset: 1,
     });
     expect(await run('read_canvas_source', { sourceId: 'canvas-file:77' })).toMatchObject({
-      ref: { type: 'app-file', id: 'fixture' },
+      ref: { type: 'app-file', name: '课件.pdf' },
     });
     expect(
       await run('read_canvas_source', { sourceId: 'canvas-assignment:45', length: 2 }),
@@ -534,32 +565,4 @@ it('导出清理无效文件名、嵌入脚本和非文档链接', () => {
   });
   expect(text).toContain('hello');
   expect(text).not.toContain('bad');
-});
-
-it('全局搜索只查本地文件名，按原文处理 % _ !，结果携带课程及资料标识', async () => {
-  const query = async (query: string, limit = 10) =>
-    z.array(searchHit).parse(await app.provide('search.query', { query, limit }));
-  expect(await query('')).toEqual([]);
-  host.remote.fileTitle = 'Lecture_50%!期末.pdf';
-  await connect();
-  const requests = host.requests.length;
-  for (const value of ['_', '%', '!', '_50%!', 'lecture']) {
-    expect(await query(value)).toEqual([
-      {
-        id: 'canvas-file:77',
-        title: host.remote.fileTitle,
-        subtitle: course.name,
-        params: { courseId: 1, sourceId: 'canvas-file:77' },
-      },
-    ]);
-  }
-  expect(await query('实验报告')).toEqual([]);
-  expect(await query('期中考试')).toEqual([]);
-  expect(await query('操作系统')).toEqual([]);
-  expect(await query('pdf')).toHaveLength(2);
-  expect(await query('', 1)).toHaveLength(1);
-  expect(await query('', 0)).toEqual([]);
-  expect(host.requests).toHaveLength(requests);
-  await app.call('disconnect');
-  expect(await query('Lecture')).toEqual([]);
 });

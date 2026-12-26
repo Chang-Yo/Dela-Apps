@@ -1,8 +1,8 @@
 {
   "id": "sjtu.mail",
   "name": "邮箱",
-  "version": "1.1.0",
-  "apiVersion": 1,
+  "version": "2.0.0",
+  "apiVersion": 2,
   "icon": "assets/icon.svg",
   "runtime": {
     "location": "local",
@@ -20,7 +20,6 @@
       "view": "main",
       "defaultVisible": true
     },
-    "search": { "view": "main", "label": "邮件", "icon": "mail" },
     "skills": ["skills/mail"],
     "mcpServers": [
       {
@@ -34,8 +33,7 @@
   },
   "permissions": [
     "secrets",
-    "search",
-    "workspace.export",
+    "dialogs.files",
     "workbench.openExternal",
     "notifications",
     "agent.files"

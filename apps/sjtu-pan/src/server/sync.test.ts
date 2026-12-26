@@ -13,15 +13,19 @@ const workspace = vi.hoisted(() => ({
   settings: new Map<string, string>(),
 }));
 const context = serverContext(
-  { name: '交大云盘', id: 'sjtu.pan', version: '1.0.0', permissions: [] },
+  { name: '交大云盘', id: 'sjtu.pan', version: '2.0.0', capabilities: [] },
   async (method) => {
     throw new Error(`Unexpected host call ${method}`);
   },
   new AbortController().signal,
   vi.fn(),
+  () => () => {},
 );
-context.projects.list = async () => workspace.projects;
-context.projects.create = async (name) => {
+context.workspace.listProjects = async () =>
+  workspace.projects.map(({ id, name }) => ({ id, name }));
+context.workspace.projectDirectory = async (id) =>
+  workspace.projects.find((project) => project.id === id)!.path;
+context.workspace.createProject = async (name) => {
   const project = { id: randomUUID(), name, path: join(workspace.root, randomUUID()) };
   await mkdir(project.path);
   workspace.projects.push(project);

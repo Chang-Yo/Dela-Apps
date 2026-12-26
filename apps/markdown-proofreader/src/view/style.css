@@ -1,0 +1,21 @@
+@import '../../../../shared/theme.css';
+@source './';
+
+.compare ins,
+.compare del {
+  padding-inline: 0.1em;
+  border-radius: 0.2em;
+}
+.compare ins {
+  color: var(--kynthos-success-ink);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  text-underline-offset: 0.18em;
+}
+.compare del {
+  color: var(--kynthos-danger-ink);
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.compare {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

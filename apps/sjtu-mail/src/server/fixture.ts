@@ -17,22 +17,26 @@ export const credential = {
 export function testMail() {
   const directory = mkdtempSync(fileURLToPath(new URL('./.mock-mail-', import.meta.url)));
   const context = serverContext(
-    { name: '邮箱', id: 'sjtu.mail', version: '1.0.0', permissions: [] },
+    { name: '邮箱', id: 'sjtu.mail', version: '2.0.0', capabilities: [] },
     async (method) => {
       throw new Error(`Unexpected host call ${method}`);
     },
     new AbortController().signal,
     vi.fn(),
+    () => () => {},
   );
   context.storage.directory = async () => directory;
-  context.dialog.confirm = vi.fn(async () => true);
-  context.workbench.link = vi.fn(async (_view, params) => 'dela://app/' + JSON.stringify(params));
-  context.invalidate = vi.fn(async () => {});
+  context.dialogs.confirm = vi.fn(async () => true);
+  context.workbench.createLink = vi.fn(
+    async (_view, params) => 'dela://app/' + JSON.stringify(params),
+  );
+  context.permissions.query = vi.fn(async (name) => name === 'notifications');
+  context.refresh = vi.fn(async () => {});
   let secret: string | null = JSON.stringify(credential);
   context.secrets = {
     has: vi.fn(async () => secret !== null),
     get: vi.fn(async () => secret),
-    store: vi.fn(async (_key: string, value: string) => {
+    set: vi.fn(async (_key: string, value: string) => {
       secret = value;
     }),
     delete: vi.fn(async () => {

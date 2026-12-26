@@ -44,10 +44,10 @@ it('发送前确认展示真实收件人和主题，取消时草稿保留且从�
   const mail = testMail();
   const { draftId } = await prepareEmail(mail, input);
   const host = backend(mail);
-  vi.mocked(mail.context.dialog.confirm).mockResolvedValueOnce(false);
+  vi.mocked(mail.context.dialogs.confirm).mockResolvedValueOnce(false);
   const result = await host.call('send', { id: draftId, account: credential.address });
   expect(result).toMatchObject({ ok: false });
-  const detail = vi.mocked(mail.context.dialog.confirm).mock.calls[0]![1];
+  const detail = vi.mocked(mail.context.dialogs.confirm).mock.calls[0]![1];
   expect(detail).toContain(input.to[0]);
   expect(detail).toContain('课程问题');
   expect(detail).not.toContain(credential.password);

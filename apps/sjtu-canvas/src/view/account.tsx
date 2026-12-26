@@ -94,7 +94,7 @@ export function Connect({ api }: { api: PageContext }) {
       <ConnectCard
         icon={BookOpen}
         title="连接 Canvas"
-        description="同步交大课程、课件、作业和公告。令牌由 Dela 在本机加密保存。"
+        description="同步交大课程、课件、作业和公告。令牌由 Delion 在本机加密保存。"
       >
         <ConnectForm api={api} />
       </ConnectCard>

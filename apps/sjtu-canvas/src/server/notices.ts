@@ -10,13 +10,6 @@ export function noticeCache(db: DatabaseSync, courses: CanvasCourses) {
     read_at TEXT
   )`);
   let nextCheckAt = 0;
-  function read(id: string | null) {
-    // 本地标记已读从不回写 Canvas，网页端的已读状态也不会覆盖本地记录。
-    db.prepare(
-      'UPDATE canvas_announcements SET read_at=? WHERE read_at IS NULL AND (? IS NULL OR id=?)',
-    ).run(new Date().toISOString(), id, id);
-  }
-
   function list(): AppNotice[] {
     const items = db
       .prepare('SELECT data, read_at FROM canvas_announcements ORDER BY created_at DESC LIMIT 200')
@@ -43,7 +36,6 @@ export function noticeCache(db: DatabaseSync, courses: CanvasCourses) {
             createdAt: Number.isNaN(Date.parse(item.postedAt))
               ? syncedAt
               : new Date(item.postedAt).toISOString(),
-            group: String(course.id),
             params: { courseId: course.id, sourceId: item.sourceId },
           };
           upsert.run(data.id, JSON.stringify(data), data.createdAt, item.read ? syncedAt : null);
@@ -57,5 +49,5 @@ export function noticeCache(db: DatabaseSync, courses: CanvasCourses) {
     return list();
   }
 
-  return { pull, read };
+  return { pull };
 }

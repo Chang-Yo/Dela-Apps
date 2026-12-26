@@ -1,3 +1,5 @@
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { AppContext } from '@dela-agent/sdk';
@@ -79,7 +81,7 @@ export function tools(api: ReturnType<typeof classroom>, context: AppContext) {
         ) ?? [];
       const text = segments.length ? formatSegments(segments) : '';
       const playback = courseId
-        ? await context.workbench.link('main', { courseId, videoId, seconds: startSeconds })
+        ? await context.workbench.createLink('main', { courseId, videoId, seconds: startSeconds })
         : undefined;
       return response({
         videoId,
@@ -137,14 +139,21 @@ export function tools(api: ReturnType<typeof classroom>, context: AppContext) {
         }
       }
       extra.signal.throwIfAborted();
-      const saved = files.length ? await context.workspace.exportFiles(files) : [];
-      for (const item of items)
-        if (item.name)
-          item.status = !saved
-            ? 'cancelled'
-            : saved.some((f) => f.name === item.name)
-              ? 'saved'
-              : 'skipped';
+      const folder = files.length ? await context.dialogs.openDirectory() : null;
+      for (const file of files) {
+        extra.signal.throwIfAborted();
+        const item = items.find((row) => row.name === file.name)!;
+        if (!folder) {
+          item.status = 'cancelled';
+          continue;
+        }
+        try {
+          await writeFile(join(folder, file.name), file.text, { flag: 'wx', mode: 0o600 });
+          item.status = 'saved';
+        } catch (error) {
+          item.status = (error as NodeJS.ErrnoException).code === 'EEXIST' ? 'skipped' : 'failed';
+        }
+      }
       return response({ courseId, results: items });
     },
   );

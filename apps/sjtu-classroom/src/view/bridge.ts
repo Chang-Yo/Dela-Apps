@@ -1,6 +1,12 @@
 import { ready } from '@dela-agent/sdk/client';
-import type { HostFile } from '@dela-agent/sdk';
-import type { ClassroomVideo, VideoCourse, VideoTranscript, VideoStream } from '../contract';
+import type { FileResource } from '@dela-agent/sdk';
+import type {
+  ClassroomVideo,
+  VideoCourse,
+  VideoTranscript,
+  VideoStream,
+  VideoDownload,
+} from '../contract';
 
 export const errorMessage = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
@@ -53,18 +59,18 @@ export const classroomClient = {
     return (await ready).backend.call<VideoTranscript | null>('transcript', videoId);
   },
   async exportTranscript(input: { videoId: number; title: string }) {
-    return (await ready).backend.call<{ saved: HostFile | null }>('exportTranscript', input);
+    return (await ready).backend.call<{ saved: FileResource | null }>('exportTranscript', input);
   },
   async download(input: { videoId: number; view: number; name: string }) {
     return (await ready).backend.call<void>('download', input);
   },
   async downloads() {
-    return (await ready).host.downloads.list();
+    return (await ready).backend.call<VideoDownload[]>('downloads');
   },
   async cancelDownload(id: string) {
-    return (await ready).host.downloads.cancel(id);
+    return (await ready).backend.call<void>('cancelDownload', id);
   },
   async revealDownload(id: string) {
-    return (await ready).host.downloads.reveal(id);
+    return (await ready).backend.call<void>('revealDownload', id);
   },
 };

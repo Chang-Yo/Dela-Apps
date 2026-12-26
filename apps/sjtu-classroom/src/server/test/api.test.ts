@@ -12,10 +12,11 @@ const call: Call = async <T>(method: string, input?: unknown) => {
 };
 const { listCourses, listVideos } = classroom(
   serverContext(
-    { id: 'sjtu.classroom', name: '课堂视频', version: '1.0.0', permissions: [] },
+    { id: 'sjtu.classroom', name: '课堂视频', version: '2.0.0', capabilities: [] },
     call,
     new AbortController().signal,
     () => {},
+    () => () => {},
   ),
 );
 beforeEach(() => {

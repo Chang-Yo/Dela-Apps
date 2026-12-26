@@ -147,9 +147,7 @@ export function teachingSite(
       {
         url: loginUrl,
         title: '校园登录（jAccount）',
-        finish: [teaching + '/'],
-        probe: true,
-        hidden,
+        background: hidden,
       },
       verified,
     )
@@ -182,9 +180,7 @@ export function teachingSite(
           {
             url: graduateUrl,
             title: '登录研究生教学信息平台',
-            hidden: !interactive,
-            probe: true,
-            finish: [graduate + '/'],
+            background: !interactive,
           },
           async () => valid(await request()),
         )

@@ -9,14 +9,16 @@ export function handlers(context: AppContext, api: Jwc) {
       switch (method) {
         case 'list': {
           const items = await api.list(z.boolean().parse(input));
-          if (input) await context.invalidate();
+          if (input && (await context.permissions.query('notifications')))
+            await context.refresh('notifications');
           return items;
         }
         case 'notice':
           return api.notice(noticeId.parse(input));
         case 'read':
           await api.markRead(noticeId.nullable().parse(input));
-          await context.invalidate();
+          if (await context.permissions.query('notifications'))
+            await context.refresh('notifications');
           return;
         case 'captcha': {
           const args = z
@@ -42,23 +44,9 @@ export function handlers(context: AppContext, api: Jwc) {
           throw new Error('未知的教务通知页面操作');
       }
     },
-    async provide(method: string, input: unknown) {
-      switch (method) {
-        case 'account':
-          return 'students';
-        case 'search.query': {
-          const { query, limit } = z
-            .object({ query: z.string().max(1024), limit: z.int().nonnegative() })
-            .parse(input);
-          return api.search(query, limit);
-        }
-        case 'notifications.pull':
-          return api.pull(z.object({ force: z.boolean() }).parse(input).force);
-        case 'notifications.read':
-          return api.markRead(z.object({ id: noticeId.nullable() }).parse(input).id);
-        default:
-          throw new Error('未知的教务通知宿主操作');
-      }
+    provide: {
+      account: () => 'students',
+      'notifications.pull': ({ force }: { force: boolean }) => api.pull(force),
     },
   };
 }

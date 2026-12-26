@@ -1,3 +1,4 @@
+import { saveFile } from '../../../../shared/save-file';
 import { randomUUID } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { rm } from 'node:fs/promises';
@@ -291,7 +292,7 @@ export async function downloadAttachment(
       await pipeline(data, createWriteStream(file, { flags: 'wx', mode: 0o600 }));
       return filename;
     });
-    await mail.context.workspace.exportPath(filename, name);
+    await saveFile(mail.context, filename, { path: name });
     return { ok: true };
   } catch {
     return { ok: false, error: '无法保存此附件，请检查权限和网络，并确认附件未超过 70 MB' };
@@ -329,41 +330,33 @@ export function listMailFolders(mail: Mailbox) {
     });
 }
 
-/** 通知中心「全部已读」只作用于收件箱，单封阅读也走同一条服务器写入路径。 */
-export async function markMailSeen(mail: Mailbox, messageId: number | null): Promise<MailResult> {
+export async function markMailSeen(mail: Mailbox, messageId: number): Promise<MailResult> {
   const { db } = mail;
-  if (messageId !== null) {
-    const row = getMessageRow(db, messageId);
-    if (!row || row.deleted_at) return { ok: false, error: '邮件不存在' };
-    if (row.seen) return { ok: true };
-  }
-  const rows = db
-    .prepare(`SELECT f.id, f.path, f.uid_validity, group_concat(m.uid) AS uids FROM mail_messages m JOIN mail_folders f ON f.id=m.folder_id
-    WHERE m.seen=0 AND m.deleted_at IS NULL AND ((? IS NULL AND f.special_use='\\Inbox') OR m.id=?)
-    GROUP BY f.id`)
-    .all(messageId, messageId) as Array<FolderRow & { uids: string }>;
-  if (!rows.length) return { ok: true };
+  const row = getMessageRow(db, messageId);
+  if (!row || row.deleted_at) return { ok: false, error: '邮件不存在' };
+  if (row.seen) return { ok: true };
   const client = connectImap(await mail.credentials());
+  const folder = { id: row.folder_id, uid_validity: row.uid_validity };
   try {
     await client.connect();
-    for (const folder of rows) {
-      const lock = await client.getMailboxLock(folder.path);
-      try {
-        assertCurrent(mail, folder, client);
-        const ok = await client.messageFlagsAdd({ uid: folder.uids }, ['\\Seen'], { uid: true });
-        if (!ok) throw new Error('写入已读标志失败');
-        assertCurrent(mail, folder, client);
-        inTransaction(db, () => {
-          db.prepare(
-            `UPDATE mail_messages SET seen=1 WHERE folder_id=? AND uid IN (SELECT value FROM json_each(?))`,
-          ).run(folder.id, `[${folder.uids}]`);
-          db.prepare(
-            `UPDATE mail_folders SET unread=(SELECT COUNT(*) FROM mail_messages WHERE folder_id=? AND seen=0 AND deleted_at IS NULL) WHERE id=?`,
-          ).run(folder.id, folder.id);
-        });
-      } finally {
-        lock.release();
-      }
+    const lock = await client.getMailboxLock(row.folder_path);
+    try {
+      assertCurrent(mail, folder, client);
+      const ok = await client.messageFlagsAdd({ uid: String(row.uid) }, ['\\Seen'], { uid: true });
+      if (!ok) throw new Error('写入已读标志失败');
+      assertCurrent(mail, folder, client);
+      inTransaction(db, () => {
+        db.prepare('UPDATE mail_messages SET seen=1 WHERE id=? AND folder_id=? AND uid=?').run(
+          messageId,
+          folder.id,
+          row.uid,
+        );
+        db.prepare(
+          'UPDATE mail_folders SET unread=(SELECT COUNT(*) FROM mail_messages WHERE folder_id=? AND seen=0 AND deleted_at IS NULL) WHERE id=?',
+        ).run(folder.id, folder.id);
+      });
+    } finally {
+      lock.release();
     }
     return { ok: true };
   } catch (error) {

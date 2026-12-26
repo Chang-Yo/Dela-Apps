@@ -1,0 +1,21 @@
+{
+  "id": "delion.proofreader",
+  "name": "Markdown 校对",
+  "version": "1.0.0",
+  "apiVersion": 2,
+  "icon": "assets/icon.svg",
+  "runtime": { "location": "local", "entry": "dist/server.cjs" },
+  "contributes": {
+    "views": [
+      {
+        "id": "main",
+        "title": "Markdown 校对",
+        "location": "sidebar",
+        "entry": "dist/view/index.html"
+      }
+    ],
+    "primaryNavigation": { "view": "main", "defaultVisible": false },
+    "shortcuts": [{ "view": "main", "key": "Mod+Shift+Y" }]
+  },
+  "permissions": ["editor.read", "editor.write", "agent.run"]
+}

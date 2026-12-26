@@ -19,7 +19,6 @@ import {
   type Mailbox,
 } from './store';
 import { changeAccount, sync } from './sync';
-import { backend } from './backend';
 import { testMail, credential } from './fixture';
 
 // ImapFlow 桩：行为由 imapHarness 驱动，只覆盖 runSync 走到的路径。
@@ -368,15 +367,14 @@ describe('mail local trash and folder sync', () => {
     expect(imapHarness.flagAdds).toHaveLength(0);
   });
 
-  it('markAllMailSeen flags only inbox unread rows and notifies cache listeners', async () => {
+  it('reading one message leaves other folders and deleted rows unchanged', async () => {
     const inboxId = insertFolder(db, 'INBOX', '\\Inbox', 2);
     const archiveId = insertFolder(db, 'Archive', '\\Archive', 1);
     const unreadInbox = insertMessage(db, inboxId, 1, 0);
     insertMessage(db, inboxId, 2, 1);
     const deletedInbox = insertMessage(db, inboxId, 3, 0, daysAgo(1));
     const unreadArchive = insertMessage(db, archiveId, 1, 0);
-    const host = backend(mail);
-    await host.provide!('notifications.read', { id: null });
+    expect(await markMailSeen(mail, unreadInbox)).toEqual({ ok: true });
     expect(imapHarness.flagAdds).toEqual([{ range: { uid: '1' }, flags: ['\\Seen'] }]);
     expect(imapHarness.lockedPaths).toEqual(['INBOX']);
     expect(db.prepare('SELECT seen FROM mail_messages WHERE id = ?').get(unreadInbox)).toEqual({
@@ -394,10 +392,9 @@ describe('mail local trash and folder sync', () => {
     expect(db.prepare('SELECT unread FROM mail_folders WHERE id = ?').get(archiveId)).toEqual({
       unread: 1,
     });
-    expect(mail.context.publish).toHaveBeenCalledWith('cacheChanged');
 
     imapHarness.flagAdds = [];
-    await host.provide!('notifications.read', { id: null });
+    expect(await markMailSeen(mail, unreadInbox)).toEqual({ ok: true });
     expect(imapHarness.flagAdds).toHaveLength(0);
   });
 
@@ -455,9 +452,9 @@ describe('mail server settings', () => {
       secure: true,
       auth: { user: credential.address, pass: credential.password },
     });
-    expect(mail.context.secrets.store).toHaveBeenCalledWith('account', JSON.stringify(credential));
+    expect(mail.context.secrets.set).toHaveBeenCalledWith('account', JSON.stringify(credential));
     expect(JSON.stringify(mail.account)).not.toContain('mock-password');
     expect(JSON.stringify(mail.account)).not.toContain('smtp.example.com');
-    expect(mail.context.invalidate).toHaveBeenCalledTimes(1);
+    expect(mail.context.refresh).toHaveBeenCalledTimes(1);
   });
 });

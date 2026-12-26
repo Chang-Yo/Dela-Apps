@@ -72,7 +72,7 @@ export function tools(context: AppContext, api: Jwc) {
         title,
         publishedAt,
         url,
-        link: await context.workbench.link('main', { noticeId }),
+        link: await context.workbench.createLink('main', { noticeId }),
         attachments: attachments.map((file) => file.name),
         text: text.slice(offset, offset + limit),
         nextOffset: offset + limit < text.length ? offset + limit : null,

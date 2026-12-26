@@ -30,7 +30,7 @@ it('站内媒体跳转到对象存储时删除密钥，并使用宿主发放的�
     cdn,
     expect.objectContaining({ headers: {}, redirect: 'manual' }),
   ]);
-  expect(context.media.issue).toHaveBeenCalledWith(cdn, {});
+  expect(context.resources.url).toHaveBeenCalledWith({ url: cdn, headers: {} });
 });
 it('拒绝外链、含用户名的地址、跨站重定向、非媒体响应和未授权读取', async () => {
   const { api, context, fetch } = setup();
@@ -51,7 +51,7 @@ it('拒绝外链、含用户名的地址、跨站重定向、非媒体响应和�
   expect(await api.media(image)).toBeNull();
   expect(await api.media(image)).toBeNull();
   expect(fetch).toHaveBeenCalledTimes(2);
-  expect(context.media.issue).not.toHaveBeenCalled();
-  context.app.permissions = context.app.permissions.filter((permission) => permission !== 'media');
+  expect(context.resources.url).not.toHaveBeenCalled();
+  vi.mocked(context.permissions.query).mockResolvedValue(false);
   await expect(api.media(image)).rejects.toThrow('允许水源加载媒体');
 });

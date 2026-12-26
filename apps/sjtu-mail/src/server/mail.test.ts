@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -46,7 +46,7 @@ it('MCP 仅开放检索、只读、附件和草稿，未连接时不执行搜索
     ]);
     const result = await client.callTool({ name: 'search_mail', arguments: { query: 'exam' } });
     expect(result.isError).toBe(true);
-    expect(JSON.stringify(result.content)).toContain('请先在 Dela 邮箱页面连接账号');
+    expect(JSON.stringify(result.content)).toContain('请先在 Delion 邮箱页面连接账号');
     expect((await client.callTool({ name: 'send', arguments: {} })).isError).toBe(true);
   } finally {
     await client.close();
@@ -90,7 +90,7 @@ it('缓存检索标注范围，分段读信不返回 HTML、不标已读，草�
     });
     const { draftId } = z.object({ draftId: z.uuid() }).parse(draft.structuredContent);
     expect(openEmailDraft(mail, draftId).files[0]?.name).toBe('exam.pdf');
-    expect(mail.context.dialog.confirm).not.toHaveBeenCalled();
+    expect(mail.context.dialogs.confirm).not.toHaveBeenCalled();
   } finally {
     await client.close();
   }
@@ -101,9 +101,9 @@ it('附件通过宿主引用交给 Agent，界面另存使用私有临时文件�
   try {
     inbox(mail);
     const directory = await mail.context.storage.directory();
-    mail.context.agent.file = vi.fn(async (path) => {
+    mail.context.resources.file = vi.fn(async ({ path, name }: { path: string; name?: string }) => {
       expect(await readFile(join(directory, path), 'utf8')).toBe('mock PDF bytes');
-      return { type: 'app-file' as const, id: 'safe-id' };
+      return { type: 'app-file' as const, id: 'safe-id', name: name! };
     });
     const ref = await client.callTool({
       name: 'get_mail_attachment',
@@ -111,7 +111,7 @@ it('附件通过宿主引用交给 Agent，界面另存使用私有临时文件�
     });
     expect(ref.structuredContent).toEqual({
       name: 'exam.pdf',
-      ref: { type: 'app-file', id: 'safe-id' },
+      ref: { type: 'app-file', id: 'safe-id', name: 'exam.pdf' },
     });
     expect(JSON.stringify(ref)).not.toContain(directory);
     const invalid = await client.callTool({
@@ -119,16 +119,12 @@ it('附件通过宿主引用交给 Agent，界面另存使用私有临时文件�
       arguments: { messageId: 1, part: '4' },
     });
     expect(invalid.isError).toBe(true);
-    expect(mail.context.agent.file).toHaveBeenCalledOnce();
-    let temporary = '';
-    mail.context.workspace.exportPath = vi.fn(async (name, path) => {
-      temporary = join(directory, path);
-      expect(name).toBe('exam.pdf');
-      expect(await readFile(temporary, 'utf8')).toBe('mock PDF bytes');
-      return null;
-    });
+    expect(mail.context.resources.file).toHaveBeenCalledOnce();
+    const dest = join(directory, 'exam.pdf');
+    mail.context.dialogs.saveFile = vi.fn(async (name: string) => join(directory, name));
     expect(await downloadAttachment(mail, 1, '2')).toEqual({ ok: true });
-    await expect(readFile(temporary)).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(await readFile(dest, 'utf8')).toBe('mock PDF bytes');
+    expect((await readdir(directory)).filter((n) => n.endsWith('.tmp'))).toEqual([]);
   } finally {
     await client.close();
   }

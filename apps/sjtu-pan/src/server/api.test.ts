@@ -15,12 +15,13 @@ const fixture = vi.hoisted(() => ({
 }));
 
 const context = serverContext(
-  { name: '交大云盘', id: 'sjtu.pan', version: '1.0.0', permissions: [] },
+  { name: '交大云盘', id: 'sjtu.pan', version: '2.0.0', capabilities: [] },
   async (method) => {
     throw new Error(`Unexpected host call ${method}`);
   },
   new AbortController().signal,
   vi.fn(),
+  () => () => {},
 );
 context.connections.call = async <T>(name: string, input?: unknown) => {
   expect(name).toBe('sjtu.campus/pan.authorize');

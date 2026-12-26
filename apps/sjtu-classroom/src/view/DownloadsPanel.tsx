@@ -41,7 +41,7 @@ export function DownloadsPanel() {
         <Button
           size="sm"
           variant="ghost"
-          onClick={() => void ready.then((api) => api.host.downloads.chooseFolder())}
+          onClick={() => void ready.then((api) => api.backend.call('chooseFolder'))}
         >
           <FolderOpen />
           设置下载目录

@@ -27,7 +27,7 @@ import {
 
 export const SHUIYUAN_ORIGIN = 'https://shuiyuan.sjtu.edu.cn';
 // 授权页请求形态：不带 auth_redirect，
-// 站点在页面内展示加密密文，由用户复制回 Dela 粘贴绑定。read+write：回复与私信需要写权限。
+// 站点在页面内展示加密密文，由用户复制回 Delion 粘贴绑定。read+write：回复与私信需要写权限。
 const SHUIYUAN_SCOPES = 'read,write';
 const REQUEST_TIMEOUT_MS = 15000;
 
@@ -288,7 +288,7 @@ export function shuiyuan(context: AppContext) {
     pendingAuth = null;
     cachedCounts = null;
     cachedStructure = null;
-    await context.invalidate();
+    await context.refresh('account');
   }
 
   async function getShuiyuanState(): Promise<ShuiyuanState> {
@@ -312,7 +312,7 @@ export function shuiyuan(context: AppContext) {
     pendingAuth = auth;
     const authorizeUrl = `${SHUIYUAN_ORIGIN}/user-api-key/new?${new URLSearchParams({
       scopes: SHUIYUAN_SCOPES,
-      application_name: 'Dela 水源社区',
+      application_name: 'Delion 水源社区',
       client_id: clientId,
       nonce,
       public_key: publicKey.export({ type: 'spki', format: 'pem' }).toString().trim(),
@@ -389,7 +389,7 @@ export function shuiyuan(context: AppContext) {
       username,
       boundAt: new Date().toISOString(),
     };
-    await context.secrets.store(secret, JSON.stringify(credential));
+    await context.secrets.set(secret, JSON.stringify(credential));
     return credential;
   }
 
@@ -399,7 +399,7 @@ export function shuiyuan(context: AppContext) {
     try {
       const credential = await loadCredential();
       if (credential) {
-        const confirmed = await context.dialog.confirm(
+        const confirmed = await context.dialogs.confirm(
           '解除水源社区授权？',
           '将撤销水源密钥并清空当前应用内的阅读状态和草稿。',
         );

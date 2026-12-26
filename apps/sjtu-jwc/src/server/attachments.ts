@@ -1,3 +1,4 @@
+import { saveFile } from '../../../../shared/save-file';
 import { randomUUID } from 'node:crypto';
 import type { AppContext } from '@dela-agent/sdk';
 import { origin, type JwcNotice } from '../contract';
@@ -131,7 +132,7 @@ export function attachments(context: AppContext, notice: (id: string) => Promise
       throw new Error('服务器没有返回附件文件');
     }
     const base64 = await bytes(response, 80 * 1024 * 1024);
-    const saved = await context.workspace.exportBytes(current.name, base64);
+    const saved = await saveFile(context, current.name, Buffer.from(base64, 'base64'));
     return { status: saved ? 'saved' : 'canceled' };
   }
   return { captcha, download };

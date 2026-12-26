@@ -45,13 +45,13 @@ it('托管 MCP 提供六个只读工具与一项用户选目录的导出，不�
   expect((await invoke('link_shuiyuan_topic', { topicId: 9, directory: 'unsafe' })).isError).toBe(
     true,
   );
-  expect(context.workspace.chooseDirectory).not.toHaveBeenCalled();
+  expect(context.dialogs.openDirectory).not.toHaveBeenCalled();
   expect((await invoke('link_shuiyuan_topic', { topicId: 9 })).structuredContent).toEqual({
     cancelled: true,
     name: null,
     topicId: 9,
   });
-  expect(context.workspace.chooseDirectory).toHaveBeenCalledOnce();
+  expect(context.dialogs.openDirectory).toHaveBeenCalledOnce();
   expect(fetch).not.toHaveBeenCalled();
 });
 it('主题阅读返回工作台链接、剩余楼层编号和遗漏提示', async () => {
@@ -79,7 +79,7 @@ it('主题阅读返回工作台链接、剩余楼层编号和遗漏提示', asyn
     },
     posts: [{ id: 101, cooked: '<p>楼层</p>' }],
   });
-  expect(context.workbench.link).toHaveBeenCalledWith('main', { topicId: 42, postNumber: 1 });
+  expect(context.workbench.createLink).toHaveBeenCalledWith('main', { topicId: 42, postNumber: 1 });
   expect(
     (await invoke('read_shuiyuan_posts', { topicId: 42, postIds: [102, 103] })).structuredContent,
   ).toMatchObject({ topicId: 42, missingPostIds: [102], posts: [{ id: 103, postNumber: 3 }] });

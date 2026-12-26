@@ -1,3 +1,4 @@
+import { subscriptions } from '@dela-agent/sdk/channel';
 import { serverContext, type AppContext, type Call } from '@dela-agent/sdk';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import manifest from '../../../dela.app.json';
@@ -32,7 +33,7 @@ const identity = () =>
   response({ code: 0, result: { user: { code: 'student-fixture', displayName: 'private' } } });
 type RequestOptions = Parameters<AppContext['browser']['request']>[1] & { url: string };
 type OpenOptions = Parameters<AppContext['browser']['open']>[0];
-type Issue = NonNullable<Parameters<AppContext['media']['issue']>[2]> & {
+type Issue = Parameters<AppContext['resources']['url']>[0] & {
   url: string;
   refresh: { owner: string; videoId: number; view: number };
 };
@@ -49,8 +50,11 @@ function fixture() {
         return response({ result: { courseVodViewList: [stream(1), stream(5)] } });
       if (url.startsWith(resources)) return response({ result: [] });
       if (url === timetable) return response({ kbList: [] });
+      if (url === graduate) return response({ rows: [] });
       throw new Error('Unexpected browser request');
     });
+  const events = subscriptions();
+  let windowId = 0;
   const open = vi.fn<(args: OpenOptions) => Promise<string | null>>().mockResolvedValue(null);
   const issue = vi.fn(
     async (args: Issue) => 'dela-resource://apps/page/fixture-' + args.refresh.view,
@@ -74,27 +78,46 @@ function fixture() {
         return;
       case 'browser.request':
         return request(payload as RequestOptions);
-      case 'browser.open':
-        return open(payload as OpenOptions);
-      case 'media.issue':
-        return issue(payload as Issue);
-      case 'dialog.confirm':
+      case 'browser.open': {
+        const window = ++windowId;
+        const address = await open(payload as OpenOptions);
+        if (window !== windowId) return;
+        events.emit('browser.navigation', address);
+        if (address)
+          setImmediate(() => {
+            if (window === windowId) events.emit('browser.navigation', null);
+          });
+        return;
+      }
+      case 'browser.close':
+        windowId++;
+        events.emit('browser.navigation', null);
+        return;
+      case 'resources.url':
+        return { type: 'app-url', id: crypto.randomUUID(), url: await issue(payload as Issue) };
+      case 'dialogs.confirm':
         return browser.confirm;
       case 'connections.list':
         return browser.connected;
       case 'connections.call':
         expect(payload).toMatchObject({ name: ticketName });
         return exchange();
-      case 'app.invalidate':
+      case 'app.refresh':
         return;
       default:
         throw new Error('Unexpected SDK operation ' + method);
     }
   });
-  const ctx = serverContext(manifest, call as Call, new AbortController().signal, () => {});
+  const ctx = serverContext(
+    { ...manifest, capabilities: [] },
+    call as Call,
+    new AbortController().signal,
+    () => {},
+    events.on,
+  );
   const app = campus(ctx);
   const invoke = (caller: string, name: string, input: unknown) =>
-    app.provide('connection.call', { caller, name, input, recipient });
+    app.provide['connection.call']({ caller, name, input, recipient });
   const read = (input: unknown) => invoke('sjtu.classroom', 'classroom.read', input);
   const media = () => invoke('sjtu.classroom', 'classroom.media', 12);
   return { browser, request, open, issue, exchange, call, saved, app, ctx, invoke, read, media };
@@ -134,17 +157,11 @@ it('不向页面提供宿主专用连接，只接受清单中列出的应用和�
         await expect(host.invoke(caller, name, 'login')).rejects.toThrow('权限');
     }
   }
-  for (const method of [
-    'connection.call',
-    'browser.check',
-    'media.check',
-    'media.refresh',
-    'account',
-  ]) {
+  for (const method of ['connection.call', 'resources.check', 'resources.refresh', 'account']) {
     await expect(host.app.call(method)).rejects.toThrow('不支持');
   }
   await expect(
-    host.app.provide('connection.call', {
+    host.app.provide['connection.call']({
       caller: 'sjtu.classroom',
       name: 'classroom.read',
       input: 'login',
@@ -156,24 +173,20 @@ it('不向页面提供宿主专用连接，只接受清单中列出的应用和�
 it('校园登录通过课表探测确认，取消退出不清除会话，确认退出后撤回身份并通知宿主', async () => {
   const { app, browser, saved, open, request, call, invoke } = host;
   expect(await app.call('state')).toEqual({ connected: false, connections: [] });
-  expect(await app.provide('browser.check', {})).toBe(false);
   open.mockImplementationOnce(async (options) => {
     expect(options).toMatchObject({
       url: 'https://i.sjtu.edu.cn/jaccountlogin',
-      hidden: false,
-      probe: true,
+      background: false,
     });
     browser.cookies = true;
-    expect(await app.provide('browser.check', {})).toBe(true);
     return 'https://i.sjtu.edu.cn/';
   });
   expect(await app.call('login')).toMatchObject({ connected: true });
   expect(request).toHaveBeenCalledWith(expect.objectContaining({ url: timetable, method: 'POST' }));
-  expect(await app.provide('browser.check', {})).toBe(false);
-  const owner = await app.provide('account', undefined);
+  const owner = await app.provide.account();
   expect(owner).toBeTruthy();
   expect(await invoke('sjtu.timetable', 'teaching.read', 'account')).toBe(owner);
-  expect(await campus(host.ctx).provide('account', { name: 'teaching.read' })).toBe(owner);
+  expect(await campus(host.ctx).provide['account']({ name: 'teaching.read' })).toBe(owner);
   await expect(app.call('login')).rejects.toThrow('退出');
   browser.confirm = false;
   expect(await app.call('logout')).toMatchObject({ connected: true });
@@ -182,19 +195,15 @@ it('校园登录通过课表探测确认，取消退出不清除会话，确认�
   browser.confirm = true;
   expect(await app.call('logout')).toMatchObject({ connected: false });
   expect(saved.size).toBe(0);
-  expect(await app.provide('account', undefined)).toBeNull();
-  expect(call.mock.calls.filter(([method]) => method === 'app.invalidate')).toHaveLength(2);
+  expect(await app.provide.account()).toBeNull();
+  expect(call.mock.calls.filter(([method]) => method === 'app.refresh')).toHaveLength(2);
 });
 
 it('无课表的响应不能作为登录凭据，取消后可重试，并发重试只启动一个窗口', async () => {
   host.request.mockResolvedValueOnce(response({ error: 'not authorized' }));
-  host.open.mockImplementationOnce(async () => {
-    expect(await host.app.provide('browser.check', {})).toBe(false);
-    return null;
-  });
+  host.open.mockResolvedValueOnce('https://i.sjtu.edu.cn/');
   await expect(host.app.call('login')).rejects.toThrow('未完成');
   expect(host.saved.size).toBe(0);
-  expect(await host.app.provide('browser.check', {})).toBe(false);
   host.open.mockClear().mockImplementationOnce(async () => {
     host.browser.cookies = true;
     return 'https://i.sjtu.edu.cn/';
@@ -212,11 +221,11 @@ it.each(['login', 'teaching', 'graduate', 'pan', 'video'])(
     saved.set('video.owner', 'expired-video');
     expect(await app.call('state')).toMatchObject({ connected: false });
     open.mockImplementationOnce(async (options) => {
-      expect(options.hidden).toBe(false);
+      expect(options.background).toBe(false);
       expect(saved.size).toBe(0);
       browser.cookies = true;
-      expect(await app.provide('account', { name: 'teaching.read' })).toBeNull();
-      expect(await app.provide('account', { name: 'classroom.read' })).toBeNull();
+      expect(await app.provide['account']({ name: 'teaching.read' })).toBeNull();
+      expect(await app.provide['account']({ name: 'classroom.read' })).toBeNull();
       if (service === 'pan') return pan + '?code=fresh';
       return options.url;
     });
@@ -315,11 +324,16 @@ it('课表查询遇到登录过期时只在允许交互的场景打开登录，�
   expect(host.open).not.toHaveBeenCalled();
   host.open.mockImplementationOnce(async (options) => {
     host.browser.cookies = true;
-    expect(options.hidden).toBe(false);
+    expect(options.background).toBe(false);
     return 'https://i.sjtu.edu.cn/';
   });
   await expect(invoke(true)).resolves.toMatchObject({ status: 200, body: '{"kbList":[]}' });
-  expect(host.request.mock.calls[1]).toEqual(host.request.mock.calls[2]);
+  expect(host.request.mock.calls[2]?.[0]).toMatchObject({
+    url: timetable,
+    method: 'POST',
+    body: expect.stringContaining('kzlx=ck'),
+  });
+  expect(host.request.mock.calls[1]).toEqual(host.request.mock.calls[3]);
   expect(await host.invoke('sjtu.timetable', 'teaching.read', 'account')).toBeTruthy();
 });
 
@@ -330,8 +344,7 @@ it('研究生查询探活使用原站点，登录页不冒充课表 JSON，成�
     .mockResolvedValueOnce(response({ rows: [1] }));
   host.open.mockImplementationOnce(async (options) => {
     expect(options.url).toContain('https://yjs.sjtu.edu.cn/');
-    expect(options).toMatchObject({ hidden: true, probe: true });
-    expect(await host.app.provide('browser.check', {})).toBe(true);
+    expect(options).toMatchObject({ background: true });
     host.browser.cookies = true;
     return graduate;
   });
@@ -360,9 +373,7 @@ it('云盘静默续期要求存在登录态，交互授权只返回可信回跳�
   expect(await authorize(true)).toBe('fixture');
   host.open.mockResolvedValueOnce(pan + '?code=renewed');
   expect(await authorize(false)).toBe('renewed');
-  expect(host.open).toHaveBeenLastCalledWith(
-    expect.objectContaining({ hidden: true, finish: [pan], capture: ['code'] }),
-  );
+  expect(host.open).toHaveBeenLastCalledWith(expect.objectContaining({ background: true }));
   expect(JSON.stringify([...host.saved.values()])).not.toMatch(/fixture|private|renewed/);
 });
 
@@ -411,9 +422,9 @@ it('只接受课堂客户端实际使用的课程、录像分页和文稿路径�
     await expect(host.read(url)).rejects.toThrow();
   }
   expect(host.request).toHaveBeenCalledTimes(count);
-  const owner = await host.app.provide('account', { name: 'classroom.read' });
+  const owner = await host.app.provide['account']({ name: 'classroom.read' });
   expect(owner).toBeTruthy();
-  expect(await host.app.provide('account', { name: 'classroom.media' })).toEqual(owner);
+  expect(await host.app.provide['account']({ name: 'classroom.media' })).toEqual(owner);
   expect(JSON.stringify([...host.saved.values()])).not.toContain('student-fixture');
 });
 
@@ -422,18 +433,15 @@ it('无法续票时可手动打开视频站，教务登录不能替换正在使�
   host.open.mockImplementationOnce(async (options) => {
     expect(options).toMatchObject({
       url: 'https://v.sjtu.edu.cn/jy-application-resourcemanage-ui/',
-      hidden: false,
-      probe: true,
+      background: false,
     });
     await expect(host.app.call('login')).rejects.toThrow('另一个登录窗口');
     host.browser.cookies = true;
-    expect(await host.app.provide('browser.check', {})).toBe(true);
     return base;
   });
   await expect(host.read('login')).resolves.toEqual({ ok: true });
   expect(host.request.mock.calls.map(([args]) => args.url)).toEqual([me, me, me]);
   expect(host.open).toHaveBeenCalledTimes(1);
-  expect(await host.app.provide('browser.check', {})).toBe(false);
   expect(host.saved.get('video.owner')).toBeTruthy();
 });
 
@@ -441,9 +449,8 @@ it('Canvas 续票只请求一次，登录成功以视频站身份探测为准，
   host.browser.connected = [ticketName];
   host.request.mockResolvedValueOnce(response('', 401));
   host.open.mockImplementationOnce(async (options) => {
-    expect(options).toMatchObject({ url: ticket, hidden: true, probe: true });
+    expect(options).toMatchObject({ url: ticket, background: true });
     host.browser.cookies = true;
-    expect(await host.app.provide('browser.check', {})).toBe(true);
     return base;
   });
   const results = await Promise.all([host.read('login'), host.read('login')]);
@@ -478,20 +485,22 @@ it('课堂视频为两路画面分别申请宿主播放地址，刷新时按原�
     refresh: { videoId: 12, view: 5 },
   });
   expect(JSON.stringify([playback, ...host.saved.values()])).not.toContain('sign=');
-  expect(await host.app.provide('media.check', issued.refresh)).toBe(true);
-  expect(await host.app.provide('media.check', { ...issued.refresh, owner: 'stale' })).toBe(false);
+  expect(await host.app.provide['resources.check'](issued.refresh)).toBe(true);
+  expect(await host.app.provide['resources.check']({ ...issued.refresh, owner: 'stale' })).toBe(
+    false,
+  );
   host.request
     .mockResolvedValueOnce(identity())
     .mockResolvedValueOnce(
       response({ data: { courseVodViewList: [stream(5, 'fresh'), stream(1)] } }),
     );
-  expect(await host.app.provide('media.refresh', issued.refresh)).toBe(stream(5, 'fresh').url);
+  expect(await host.app.provide['resources.refresh'](issued.refresh)).toBe(stream(5, 'fresh').url);
   await expect(
-    host.app.provide('media.refresh', { ...issued.refresh, owner: 'stale' }),
+    host.app.provide['resources.refresh']({ ...issued.refresh, owner: 'stale' }),
   ).rejects.toThrow();
-  await expect(host.app.provide('media.refresh', { ...issued.refresh, view: 9 })).rejects.toThrow(
-    '画面',
-  );
+  await expect(
+    host.app.provide['resources.refresh']({ ...issued.refresh, view: 9 }),
+  ).rejects.toThrow('画面');
 });
 
 it('退出登录后旧播放地址不再通过校验，也不能触发云端自动续票', async () => {
@@ -501,8 +510,8 @@ it('退出登录后旧播放地址不再通过校验，也不能触发云端自�
   const { refresh } = host.issue.mock.calls[0]![0];
   await host.app.call('logout');
   host.request.mockResolvedValue(response('', 401));
-  expect(await host.app.provide('media.check', refresh)).toBe(false);
-  await expect(host.app.provide('media.refresh', refresh)).rejects.toThrow();
+  expect(await host.app.provide['resources.check'](refresh)).toBe(false);
+  await expect(host.app.provide['resources.refresh'](refresh)).rejects.toThrow();
   expect(host.exchange).not.toHaveBeenCalled();
   expect(host.saved.size).toBe(0);
 });

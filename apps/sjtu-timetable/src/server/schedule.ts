@@ -1,3 +1,4 @@
+import { saveFile } from '../../../../shared/save-file';
 import ical from 'ical-generator';
 import type { AppContext } from '@dela-agent/sdk';
 import type { Snapshot } from '../contract';
@@ -93,10 +94,7 @@ export async function exportCalendar(context: AppContext, snapshot: Snapshot) {
         .join(' · '),
     });
   }
-  const file = await context.workspace.exportBytes(
-    '课表-' + semester + '.ics',
-    Buffer.from(calendar.toString(), 'utf8').toString('base64'),
-  );
+  const file = await saveFile(context, '课表-' + semester + '.ics', calendar.toString());
   return {
     name: file?.name ?? null,
     total: file ? items.length : 0,

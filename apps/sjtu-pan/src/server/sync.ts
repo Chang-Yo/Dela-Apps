@@ -139,7 +139,7 @@ export async function safeLocalPath(root: string, path: string, createParents = 
 }
 
 async function scanLocal(root: string, signal: AbortSignal, result: PanResult) {
-  // 宿主已排除 Dela 数据目录。再次排除磁盘根、用户主目录及常见凭据目录。
+  // 宿主已排除 Delion 数据目录。再次排除磁盘根、用户主目录及常见凭据目录。
   const absolute = resolve(root);
   if (
     !isAbsolute(root) ||
@@ -316,18 +316,18 @@ export async function synchronize(
   context: AppContext,
   client: Pan,
   direction: 'upload' | 'pull',
-  requestedProject: AppProject | undefined,
+  requestedProject: (AppProject & { path: string }) | undefined,
   signal: AbortSignal,
   result: PanResult,
   progress: (message: string) => void,
 ) {
-  const localProjects = await context.projects.list();
+  const localProjects = await context.workspace.listProjects();
   const projectId = requestedProject?.id;
   const requested = projectId ? localProjects.find((item) => item.id === projectId) : undefined;
   if (
     requestedProject &&
     (!requested ||
-      requested.path !== requestedProject.path ||
+      (await context.workspace.projectDirectory(requested.id)) !== requestedProject.path ||
       requested.name !== requestedProject.name)
   )
     throw new Error('项目位置或名称已变化，请重新选择项目');
@@ -347,7 +347,15 @@ export async function synchronize(
     await client.mkdir(cloudRoot);
     await client.mkdir(root);
     await client.mkdir(`${root}/files`);
-    await syncProjectFiles(client, requested.path, name, direction, signal, result, progress);
+    await syncProjectFiles(
+      client,
+      requestedProject!.path,
+      name,
+      direction,
+      signal,
+      result,
+      progress,
+    );
     if (!result.issues.length) {
       const uploadedAt = new Date(
         Math.max(Date.now(), marker ? Date.parse(marker.uploadedAt) + 1 : 0),
@@ -400,7 +408,7 @@ export async function synchronize(
     signal.throwIfAborted();
     try {
       progress(`拉取项目 ${item.name}`);
-      const matches = (await context.projects.list()).filter(
+      const matches = (await context.workspace.listProjects()).filter(
         (local) => nameKey(local.name) === nameKey(item.name),
       );
       if (!requested && matches.length > 1)
@@ -408,11 +416,19 @@ export async function synchronize(
       let project = requested ?? matches[0];
       if (!project) {
         signal.throwIfAborted();
-        project = await context.projects.create(item.name);
+        project = await context.workspace.createProject(item.name);
         result.imported++;
       }
       const issuesBefore = result.issues.length;
-      await syncProjectFiles(client, project.path, item.name, direction, signal, result, progress);
+      await syncProjectFiles(
+        client,
+        await context.workspace.projectDirectory(project.id),
+        item.name,
+        direction,
+        signal,
+        result,
+        progress,
+      );
       if (result.issues.length === issuesBefore)
         await context.storage.set(versionKey(client.spaceKey, item.name), item.uploadedAt);
     } catch (error) {

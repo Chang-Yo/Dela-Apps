@@ -1,3 +1,4 @@
+import { saveFile } from '../../../../shared/save-file';
 import { writeFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -179,14 +180,14 @@ export function planTools(
           .trim() || '培养方案';
       const name = `${base}.${type.ext}`;
       if (input.saveCopy) {
-        const file = await context.workspace.exportBytes(name, encoded);
+        const file = await saveFile(context, name, bytes);
         return { name, saved: Boolean(file), cancelled: !file };
       }
       const root = await context.storage.directory();
       const relative = `plans/${randomUUID()}.${type.ext}`;
       await mkdir(join(root, 'plans'), { recursive: true });
       await writeFile(join(root, relative), bytes, { flag: 'wx' });
-      return { name, ref: await context.agent.file(relative) };
+      return { name, ref: await context.resources.file({ path: relative, name }) };
     },
   );
 

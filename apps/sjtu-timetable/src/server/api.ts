@@ -135,7 +135,7 @@ type Stored = { account: string; snapshot: Snapshot; manualStart?: string };
 export function timetable(context: AppContext) {
   const connection = 'sjtu.campus/teaching.read';
   const account = async () => {
-    if (!context.capabilities.has('connections:' + connection)) return null;
+    if (!(await context.permissions.query('connections:' + connection))) return null;
     try {
       return await context.connections.call<string | null>(connection, 'account');
     } catch {
@@ -206,7 +206,6 @@ export function timetable(context: AppContext) {
         snapshot,
         manualStart,
       } satisfies Stored);
-      await context.invalidate();
       return { ok: true };
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
@@ -220,7 +219,6 @@ export function timetable(context: AppContext) {
       manualStart: value,
       snapshot: { ...row.snapshot, semesterStart: value },
     } satisfies Stored);
-    await context.invalidate();
   }
   return {
     state,

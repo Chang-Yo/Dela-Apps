@@ -21,7 +21,7 @@ const connection = z.object({
 });
 
 export function campus(ctx: AppContext) {
-  let probe: (() => Promise<boolean>) | undefined;
+  let opening = false;
   let marking = Promise.resolve();
   let generation = 0;
   let closing = false;
@@ -49,19 +49,66 @@ export function campus(ctx: AppContext) {
         });
       return marking;
     };
-    const open = async (
+    async function open(
       options: Parameters<AppContext['browser']['open']>[0],
-      check: () => Promise<boolean>,
-    ) => {
+      check?: () => Promise<boolean>,
+    ) {
       ensureActive();
-      if (probe) throw new Error('另一个登录窗口正在使用，请先完成该登录');
-      probe = check;
+      if (opening) throw new Error('另一个登录窗口正在使用，请先完成该登录');
+      opening = true;
+      let address: string | null = null;
+      let busy = false;
+      let closed = false;
+      let finish!: (address: string | null) => void;
+      const result = new Promise<string | null>((resolve) => {
+        finish = resolve;
+      });
+      const inspect = async () => {
+        if (!check || busy || !address || closed || closing || generation !== at) return;
+        busy = true;
+        try {
+          if (await check()) finish(address);
+        } catch {
+          // 未登录的站点可能返回登录页，继续等待有效身份或用户关闭窗口。
+        } finally {
+          busy = false;
+        }
+      };
+      const off = ctx.browser.onNavigation((value) => {
+        if (value === null) {
+          closed = true;
+          finish(null);
+          return;
+        }
+        const target = new URL(value);
+        if (!check) {
+          if (target.origin === origin && target.searchParams.get('code')) finish(value);
+          return;
+        }
+        address =
+          target.origin === new URL(options.url).origin || target.origin === 'https://v.sjtu.edu.cn'
+            ? value
+            : null;
+        void inspect();
+      });
+      const stop = () => finish(null);
+      const timer = setTimeout(stop, options.background ? 20000 : 110000);
+      const poll = check ? setInterval(() => void inspect(), 800) : undefined;
+      ctx.signal.addEventListener('abort', stop, { once: true });
       try {
-        return await ctx.browser.open(options);
+        const loading = ctx.browser.open(options);
+        await Promise.race([loading, result]);
+        return await result;
       } finally {
-        if (probe === check) probe = undefined;
+        off();
+        clearTimeout(timer);
+        clearInterval(poll);
+        ctx.signal.removeEventListener('abort', stop);
+        if (!closed && !ctx.signal.aborted && generation === at)
+          await ctx.browser.close().catch(() => {});
+        opening = false;
       }
-    };
+    }
     const active: AppContext = {
       ...ctx,
       browser: {
@@ -85,14 +132,12 @@ export function campus(ctx: AppContext) {
     async function authorize(interactive: boolean) {
       if (!interactive && !(await account())) throw new Error('请先在校园登录应用中登录');
       ensureActive();
-      const address = await ctx.browser.open({
+      const address = await open({
         url: loginUrl,
         title: '连接交大云盘',
-        capture: ['code'],
-        finish: [origin + '/'],
-        hidden: !interactive,
+        background: !interactive,
       });
-      if (!address) throw new Error('未完成云盘登录');
+      if (!address) throw new Error('未完成云盘授权');
       const target = new URL(address);
       const code = target.searchParams.get('code');
       if (target.origin !== origin || !code) throw new Error('云盘登录未返回有效授权');
@@ -110,7 +155,6 @@ export function campus(ctx: AppContext) {
     if (closing) throw new Error('正在退出校园登录');
     closing = true;
     generation++;
-    probe = undefined;
     try {
       await ctx.browser.clear();
       await marking.catch(() => {});
@@ -121,7 +165,7 @@ export function campus(ctx: AppContext) {
       current = session(generation);
       closing = false;
     }
-    await ctx.invalidate();
+    await ctx.refresh('account');
   }
   // 登录站点的第一次请求就可能写入匿名 Cookie。先检查上次会话，过期时连同
   // 缓存的视频身份和仍在进行的旧请求一起作废。正常的站点续票沿用当前标记。
@@ -155,12 +199,12 @@ export function campus(ctx: AppContext) {
           const { account, teaching } = await activeSession();
           if (await account()) throw new Error('请先退出当前校园登录');
           await teaching.login();
-          await ctx.invalidate();
+          await ctx.refresh('account');
           return state();
         }
         case 'logout':
           if (
-            await ctx.dialog.confirm(
+            await ctx.dialogs.confirm(
               '退出校园登录？',
               '这会清除本应用的网页登录状态。使用此连接的应用需要重新登录，已导出的文件将保留。',
             )
@@ -171,39 +215,31 @@ export function campus(ctx: AppContext) {
           throw new Error('不支持的校园登录操作');
       }
     },
-    async provide(method: string, input: unknown) {
-      if (closing && method === 'account') return null;
-      if (closing && method === 'media.check') return false;
-      if (closing) throw new Error('正在退出校园登录');
-      switch (method) {
-        case 'account':
-          return current.account(z.object({ name: z.string() }).optional().parse(input)?.name);
-        case 'browser.check':
-          return probe?.() ?? false;
-        case 'media.check':
-          return (await activeSession()).classroom.check(input);
-        case 'media.refresh':
-          return (await activeSession()).classroom.refresh(input);
-        case 'connection.call': {
-          const { name, caller, input: payload, recipient } = connection.parse(input);
-          if (!allowed[caller]?.includes(name)) throw new Error('此应用没有使用该校园连接的权限');
-          const { account, classroom, teaching, authorize } = await activeSession();
-          const at = generation;
-          async function invoke() {
-            if (name === 'classroom.read') return classroom.read(payload);
-            if (name === 'classroom.media') return classroom.media(payload, recipient);
-            if (name === 'pan.authorize')
-              return authorize(z.object({ interactive: z.boolean() }).parse(payload).interactive);
-            if (payload === 'account') return account(name);
-            return teaching.read(caller, name === 'graduate.read', payload);
-          }
-          const result = await invoke();
-          if (generation !== at) throw new Error('校园登录已退出');
-          return result;
+    provide: {
+      account: (request?: { name: string }) => (closing ? null : current.account(request?.name)),
+      async 'resources.check'(input: unknown) {
+        return !closing && (await activeSession()).classroom.check(input);
+      },
+      async 'resources.refresh'(input: unknown) {
+        return (await activeSession()).classroom.refresh(input);
+      },
+      async 'connection.call'(input: unknown) {
+        const { name, caller, input: payload, recipient } = connection.parse(input);
+        if (!allowed[caller]?.includes(name)) throw new Error('此应用没有使用该校园连接的权限');
+        const { account, classroom, teaching, authorize } = await activeSession();
+        const at = generation;
+        async function invoke() {
+          if (name === 'classroom.read') return classroom.read(payload);
+          if (name === 'classroom.media') return classroom.media(payload, recipient);
+          if (name === 'pan.authorize')
+            return authorize(z.object({ interactive: z.boolean() }).parse(payload).interactive);
+          if (payload === 'account') return account(name);
+          return teaching.read(caller, name === 'graduate.read', payload);
         }
-        default:
-          throw new Error('不支持的校园连接操作');
-      }
+        const result = await invoke();
+        if (generation !== at) throw new Error('校园登录已退出');
+        return result;
+      },
     },
   };
 }
