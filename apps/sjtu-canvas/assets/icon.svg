@@ -1,5 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" fill="none">
-  <path d="M3 6a3 3 0 0 1 3-3h11a3 3 0 0 1 2.2 1l2.4 3H26a3 3 0 0 1 3 3v15a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3Z" fill="#cf4138"/>
-  <path d="M22 13a7 7 0 1 0 0 9" stroke="white" stroke-width="3" stroke-linecap="round"/>
-  <circle cx="16.5" cy="17.5" r="1.75" fill="white"/>
+  <!-- 参考 Google Drive / Workspace 的几何分层折角文档风格，兼顾 16px 侧栏与 24px 应用页清晰度 -->
+  <path d="M7 3h13l7 7v17a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" fill="#EA4335"/>
+  <!-- 折角下方的柔和投影层，增强 Google 风格的纸张立体感 -->
+  <path d="M20 3l7 7v3.2L19.8 6 20 3Z" fill="#C5221F"/>
+  <!-- 右上角浅红折页 -->
+  <path d="M20 3v5a2 2 0 0 0 2 2h5L20 3Z" fill="#F6AEA9"/>
+  <!-- 居中白色 Canvas 几何 C 形与圆点标识 -->
+  <path d="M20.4 15.1a6.2 6.2 0 1 0 0 7.8" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="15.8" cy="19" r="1.65" fill="#FFFFFF"/>
 </svg>

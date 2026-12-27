@@ -88,30 +88,54 @@ export function tools(api: CanvasBackend, context: AppContext) {
       const state = api.session().courses.getCanvasState();
       const courses = state.courses.filter((c) => (courseId ? c.id === courseId : !c.archived));
       const ids = new Set(courses.map((c) => c.id));
-      const unique = new Map(
-        state.items.flatMap((item) => {
-          if (
-            !item.sourceId ||
-            !ids.has(item.courseId) ||
-            (kind && kind !== item.kind) ||
-            !match(item.name, query)
-          )
-            return [];
-          return [
-            [
-              item.sourceId,
-              {
-                sourceId: item.sourceId,
-                courseId: item.courseId,
-                title: item.name,
-                kind: item.kind,
-                dueAt: item.dueAt,
-                statusLabel: item.statusLabel,
-              },
-            ] as const,
-          ];
-        }),
-      );
+      // 修复去重覆盖缺陷（T5）：模块引用通常排在真实作业节点之后且不含 dueAt/statusLabel，
+      // 按 sourceId 合并时必须优先保留带主目录元数据或非模块引用节点。
+      const unique = new Map<
+        string,
+        {
+          sourceId: string;
+          courseId: number;
+          title: string;
+          kind: string;
+          dueAt?: string | null;
+          statusLabel?: string;
+        }
+      >();
+      for (const item of state.items) {
+        if (
+          !item.sourceId ||
+          !ids.has(item.courseId) ||
+          (kind && kind !== item.kind) ||
+          !match(item.name, query)
+        ) {
+          continue;
+        }
+        const entry = {
+          sourceId: item.sourceId,
+          courseId: item.courseId,
+          title: item.name,
+          kind: item.kind,
+          dueAt: item.dueAt,
+          statusLabel: item.statusLabel,
+        };
+        const existing = unique.get(item.sourceId);
+        if (!existing) {
+          unique.set(item.sourceId, entry);
+          continue;
+        }
+        const existingHasMeta = existing.dueAt !== undefined || existing.statusLabel !== undefined;
+        const entryHasMeta = entry.dueAt !== undefined || entry.statusLabel !== undefined;
+        const entryIsPrimary = !item.parentId?.startsWith('module:');
+        // 仅当旧条目缺元数据且新条目携带元数据（或为主目录节点）时替换，并保留非空字段
+        if ((!existingHasMeta && entryHasMeta) || (!existingHasMeta && entryIsPrimary)) {
+          unique.set(item.sourceId, {
+            ...existing,
+            ...entry,
+            dueAt: entry.dueAt !== undefined ? entry.dueAt : existing.dueAt,
+            statusLabel: entry.statusLabel !== undefined ? entry.statusLabel : existing.statusLabel,
+          });
+        }
+      }
       return result({
         ...page([...unique.values()], offset, limit),
         courses: courses.map(({ id, syncedAt, error }) => ({ id, syncedAt, error })),
@@ -191,14 +215,18 @@ export function tools(api: CanvasBackend, context: AppContext) {
       inputSchema: {},
       annotations: { destructiveHint: false },
     },
-    async () => result(await api.refreshAssignments()),
+    async () => result({ ...(await api.refreshAssignments()) }),
   );
   server.registerTool(
     'query_assignments',
     {
       description:
-        '查询已缓存的作业、截止时间和提交状态。Filter by course, completion or ISO deadline. Refresh first for current results.',
+        '查询已缓存的作业、截止时间和提交状态。Filter by scope, termId/termKey, course, completion or ISO deadline. Refresh first for current results.',
       inputSchema: {
+        // 仅使用简单基础类型 Schema，确保兼容宿主 isMcpInputSchemaDeclarable 校验
+        scope: z.enum(['all', 'currentTerm']).optional(),
+        termId: id.optional(),
+        termKey: z.string().min(1).max(256).optional(),
         courseId: id.optional(),
         startAt: z.iso.datetime({ offset: true }).optional(),
         endAt: z.iso.datetime({ offset: true }).optional(),
@@ -208,25 +236,19 @@ export function tools(api: CanvasBackend, context: AppContext) {
       },
       annotations: readOnly,
     },
-    async ({ courseId, startAt, endAt, completed, offset, limit }) => {
-      const { tasks, courses } = api.session();
-      const archived = new Set(
-        courses
-          .getCanvasState()
-          .courses.filter((c) => c.archived)
-          .map((c) => c.id),
-      );
-      const deadline = (task: ReturnType<typeof tasks.cached>[number]) =>
-        task.time?.kind === 'due' ? Date.parse(task.time.at) : Infinity;
-      const items = tasks.cached().filter((task) => {
-        const due = deadline(task);
-        if (courseId ? task.courseId !== courseId : archived.has(task.courseId)) return false;
-        if (completed !== undefined && task.status !== (completed ? 'done' : 'open')) return false;
-        if ((startAt || endAt) && !Number.isFinite(due)) return false;
-        return (!startAt || due >= Date.parse(startAt)) && (!endAt || due <= Date.parse(endAt));
+    async ({ scope, termId, termKey, courseId, startAt, endAt, completed, offset, limit }) => {
+      const queried = api.queryAssignments({
+        scope,
+        termId,
+        termKey,
+        courseId,
+        startAt,
+        endAt,
+        completed,
+        offset,
+        limit,
       });
-      items.sort((a, b) => deadline(a) - deadline(b));
-      return result(page(items, offset, limit));
+      return result({ ...queried });
     },
   );
   server.registerTool(

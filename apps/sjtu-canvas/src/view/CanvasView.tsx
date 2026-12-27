@@ -6,6 +6,7 @@ import { useViewportWidth } from '../../../../shared/viewport';
 import { Breadcrumbs, BreadcrumbItem } from '@kynthos/ui/Breadcrumbs';
 import { Item } from '@kynthos/ui/Item';
 import { SearchInput } from '@kynthos/ui/SearchInput';
+import { SegmentedControl } from '@kynthos/ui/SegmentedControl';
 import { twMerge as cn } from 'tailwind-merge';
 import { PanelHeader } from '@kynthos/ui/PanelHeader';
 import { showToast } from '../../../../shared/feedback';
@@ -38,6 +39,12 @@ import {
   type SyncStatus,
 } from '../contract';
 import { Account, Connect } from './account';
+import {
+  AssignmentsView,
+  INITIAL_ASSIGNMENTS_VIEW_STATE,
+  type AssignmentsViewState,
+} from './AssignmentsView';
+import { evaluateCourseAssignmentStatus, fetchAllAssignments } from './assignments-model';
 import { ExportDialog } from './ExportDialog';
 import { formatTime, Source } from './Source';
 
@@ -91,6 +98,11 @@ export function CanvasView({ api }: { api: PageContext }) {
 }
 
 function Workspace({ api, state }: { api: PageContext; state: CanvasState }) {
+  // 默认保持「课程资料」视图；传入 courseId 或 sourceId 深链接时同样停留在原课程资料路径（B11）。
+  const [mode, setMode] = useState<'courses' | 'assignments'>('courses');
+  const [assignmentsViewState, setAssignmentsViewState] = useState<AssignmentsViewState>(
+    INITIAL_ASSIGNMENTS_VIEW_STATE,
+  );
   const [selection, setSelection] = useState<PageParams & { itemId?: string }>(
     () => target.safeParse(api.params).data ?? {},
   );
@@ -102,6 +114,29 @@ function Workspace({ api, state }: { api: PageContext; state: CanvasState }) {
   const [collapsed, setCollapsed] = useState(false);
   const [detail, setDetail] = useState(Boolean(selection.courseId || selection.sourceId));
   const narrow = useViewportWidth() < 720;
+  const resetForAccountChange = () => {
+    setMode('courses');
+    setAssignmentsViewState(INITIAL_ASSIGNMENTS_VIEW_STATE);
+    setSelection({});
+    setDetail(false);
+    setArchived(false);
+    setSearch('');
+    setCourseSearch('');
+  };
+  const updateAssignmentsViewState = (patch: Partial<AssignmentsViewState>) => {
+    setAssignmentsViewState((prev) => ({ ...prev, ...patch }));
+  };
+  const openInCourseTree = (courseId: number, targetSourceId: string) => {
+    const matchedCourse = state.courses.find((c) => c.id === courseId);
+    const matchedItem = state.items.find(
+      (i) => i.courseId === courseId && i.sourceId === targetSourceId,
+    );
+    setArchived(Boolean(matchedCourse?.archived));
+    setSelection({ courseId, itemId: matchedItem?.id, sourceId: targetSourceId });
+    setSearch('');
+    setDetail(true);
+    setMode('courses');
+  };
   const sync = useQuery({
     queryKey: ['sync'],
     queryFn: () => api.backend.call<SyncStatus>('initialize'),
@@ -127,6 +162,59 @@ function Workspace({ api, state }: { api: PageContext; state: CanvasState }) {
       ? current.find((i) => i.sourceId === selection.sourceId)
       : undefined;
   const sourceId = selected?.sourceId ?? selection.sourceId;
+
+  // 仅在课程目录/深链接访问未归档课程的作业来源、且缺失 `${courseId}:assignments` 主节点时才按课核对；
+  // 正常作业节点存在时保持 enabled=false，绝不增加额外 IPC 请求（兼容 B11 深链接回归）。
+  const isAssignmentSource = Boolean(sourceId?.startsWith('canvas-assignment:'));
+  const hasPrimaryAssignmentNode =
+    isAssignmentSource &&
+    course !== undefined &&
+    state.items.some(
+      (i) =>
+        i.courseId === course.id &&
+        i.parentId === `${course.id}:assignments` &&
+        i.sourceId === sourceId,
+    );
+  const needsCourseAssignmentCheck =
+    mode === 'courses' &&
+    isAssignmentSource &&
+    course !== undefined &&
+    !course.archived &&
+    !hasPrimaryAssignmentNode;
+
+  const courseAssignmentCheck = useQuery({
+    queryKey: ['canvas', 'assignments', 'course-check', course?.id ?? null],
+    queryFn: () => fetchAllAssignments(api, { courseId: course!.id }),
+    enabled: needsCourseAssignmentCheck,
+  });
+
+  if (mode === 'assignments') {
+    return (
+      <AssignmentsView
+        api={api}
+        stateCourses={state.courses}
+        stateItems={state.items}
+        viewState={assignmentsViewState}
+        onViewStateChange={updateAssignmentsViewState}
+        onSwitchMode={setMode}
+        onOpenInCourseTree={openInCourseTree}
+        onAccountChange={resetForAccountChange}
+      />
+    );
+  }
+  const assignmentQualification =
+    isAssignmentSource && sourceId && course
+      ? evaluateCourseAssignmentStatus({
+          courseId: course.id,
+          sourceId,
+          courseArchived: Boolean(course.archived),
+          stateItems: state.items,
+          courseCheck: courseAssignmentCheck.data,
+          courseCheckError: courseAssignmentCheck.isError,
+        })
+      : isAssignmentSource && sourceId && !selected
+        ? 'historical'
+        : 'active';
   const busy = sync.data?.stage === 'running';
   const choose = (next: CanvasCourse, item?: SourceItem) => {
     setSearch('');
@@ -173,17 +261,23 @@ function Workspace({ api, state }: { api: PageContext; state: CanvasState }) {
             >
               <RefreshCw className={cn(busy && 'animate-spin')} />
             </Button>
-            <Account
-              api={api}
-              onChange={() => {
-                setSelection({});
-                setDetail(false);
-                setArchived(false);
-                setSearch('');
-                setCourseSearch('');
-              }}
-            />
+            <Account api={api} onChange={resetForAccountChange} />
           </PanelHeader>
+          <div className="px-3 pt-3">
+            <SegmentedControl
+              className="w-full"
+              size="sm"
+              aria-label="视图切换"
+              value="courses"
+              onValueChange={(value) => {
+                if (value === 'assignments') setMode('assignments');
+              }}
+              options={[
+                { value: 'courses', label: '课程资料', icon: BookOpen },
+                { value: 'assignments', label: '作业', icon: ClipboardList },
+              ]}
+            />
+          </div>
           <SearchInput
             className="m-3"
             aria-label="查找课程"
@@ -276,6 +370,12 @@ function Workspace({ api, state }: { api: PageContext; state: CanvasState }) {
             <h2 title={course?.name} className="min-w-0 flex-1 truncate font-semibold">
               {course?.name || '课程资料'}
             </h2>
+            {!narrow && collapsed && (
+              <Button variant="outline" size="sm" onClick={() => setMode('assignments')}>
+                <ClipboardList />
+                作业
+              </Button>
+            )}
             {course && (
               <>
                 <Button
@@ -343,7 +443,27 @@ function Workspace({ api, state }: { api: PageContext; state: CanvasState }) {
                   </>
                 )}
                 {sourceId && (
-                  <Source key={sourceId} api={api} sourceId={sourceId} item={selected} />
+                  <>
+                    {assignmentQualification === 'historical' && (
+                      <div className="mb-3 rounded border border-line bg-inset px-3 py-2 text-xs text-warning">
+                        历史作业资料：该条目已移出当前课程作业列表或所属课程已归档，仅保留来源内容供查阅。
+                      </div>
+                    )}
+                    {assignmentQualification === 'unconfirmed' && (
+                      <div className="mb-3 rounded border border-line bg-inset px-3 py-2 text-xs text-ink-2">
+                        尚未完成该课程作业核对，暂无法确认本作业是否仍在当前作业列表中。
+                      </div>
+                    )}
+                    <Source
+                      key={sourceId}
+                      api={api}
+                      sourceId={sourceId}
+                      item={selected}
+                      summaryStatus={
+                        assignmentQualification === 'historical' ? 'historical' : undefined
+                      }
+                    />
+                  </>
                 )}
                 {course &&
                   (!sourceId || current.some((item) => item.parentId === selected?.id)) && (

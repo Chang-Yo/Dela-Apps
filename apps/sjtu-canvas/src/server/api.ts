@@ -38,6 +38,10 @@ export function canvasClient(token: string, signal: AbortSignal) {
         signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
       });
     } catch {
+      // 会话销毁或外部取消时必须原样重抛中止信号，禁止吞掉后伪装为普通网络失败导致上层继续写库。
+      if (signal.aborted) {
+        signal.throwIfAborted();
+      }
       throw new Error('无法连接 Canvas，请检查网络后重试');
     }
     if (!response.ok)
