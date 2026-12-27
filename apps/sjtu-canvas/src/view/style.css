@@ -53,4 +53,178 @@
     border: 1px solid var(--kynthos-line);
     padding: 0.3em 0.65em;
   }
+
+  /* Canvas 内嵌 LaTeX 公式排版样式（零外部依赖，适配浅色/深色主题变量）。 */
+  .canvas-math {
+    font-family: 'Cambria Math', 'Latin Modern Math', 'STIX Two Math', Georgia, serif;
+    color: var(--kynthos-ink);
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+  .canvas-math-inline {
+    display: inline-flex;
+    align-items: center;
+    vertical-align: middle;
+    margin-inline: 0.12em;
+    line-height: 1.25;
+  }
+  .canvas-math-block {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    margin-block: 0.9em;
+    padding-block: 0.35em;
+    overflow-x: auto;
+    line-height: 1.35;
+  }
+  .canvas-math-var {
+    font-style: italic;
+  }
+  .canvas-math-rm,
+  .canvas-math-text {
+    font-style: normal;
+  }
+  .canvas-math-bf {
+    font-style: normal;
+    font-weight: 700;
+  }
+  .canvas-math-greek {
+    font-style: italic;
+  }
+  .canvas-math-op {
+    margin-inline: 0.22em;
+  }
+  .canvas-math-space {
+    display: inline-block;
+    width: 0.22em;
+  }
+  .canvas-math-quad {
+    display: inline-block;
+    width: 1em;
+  }
+  .canvas-math-qquad {
+    display: inline-block;
+    width: 2em;
+  }
+  .canvas-math-raw {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.88em;
+    color: var(--kynthos-ink-2);
+  }
+  .canvas-frac {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    vertical-align: middle;
+    margin-inline: 0.18em;
+    line-height: 1.15;
+    font-size: 0.9em;
+  }
+  .canvas-frac-num {
+    padding-inline: 0.22em;
+    padding-bottom: 0.08em;
+    border-bottom: 1px solid currentColor;
+  }
+  .canvas-frac-den {
+    padding-inline: 0.22em;
+    padding-top: 0.08em;
+  }
+  .canvas-sqrt {
+    display: inline-flex;
+    align-items: baseline;
+    vertical-align: middle;
+  }
+  .canvas-sqrt-index {
+    font-size: 0.7em;
+    margin-right: -0.15em;
+  }
+  .canvas-sqrt-sign {
+    font-size: 1.08em;
+    line-height: 1;
+  }
+  .canvas-sqrt-body {
+    border-top: 1px solid currentColor;
+    padding-inline: 0.16em;
+    padding-top: 0.05em;
+  }
+  .canvas-vec {
+    position: relative;
+    display: inline-block;
+    padding-top: 0.16em;
+    line-height: 1.05;
+  }
+  .canvas-vec::before {
+    content: '→';
+    position: absolute;
+    top: -0.48em;
+    left: 50%;
+    transform: translateX(-50%) scaleX(0.95);
+    font-size: 0.68em;
+    font-style: normal;
+    line-height: 1;
+  }
+  .canvas-accent {
+    position: relative;
+    display: inline-block;
+    padding-top: 0.12em;
+    line-height: 1.05;
+  }
+  .canvas-accent-hat::before,
+  .canvas-accent-tilde::before,
+  .canvas-accent-dot::before,
+  .canvas-accent-ddot::before {
+    position: absolute;
+    top: -0.46em;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 0.72em;
+    font-style: normal;
+    line-height: 1;
+  }
+  .canvas-accent-hat::before {
+    content: 'ˆ';
+  }
+  .canvas-accent-tilde::before {
+    content: '˜';
+  }
+  .canvas-accent-dot::before {
+    content: '·';
+    font-weight: 700;
+  }
+  .canvas-accent-ddot::before {
+    content: '··';
+    font-weight: 700;
+  }
+  .canvas-accent-bar {
+    border-top: 1px solid currentColor;
+    padding-top: 0.02em;
+  }
+  .canvas-op {
+    display: inline-flex;
+    align-items: baseline;
+    margin-inline: 0.08em;
+  }
+  .canvas-op-sym {
+    font-size: 1.28em;
+    line-height: 1;
+    margin-inline-end: 0.06em;
+  }
+  .canvas-op-stacked {
+    flex-direction: column;
+    align-items: center;
+    vertical-align: middle;
+    line-height: 1.05;
+    margin-inline: 0.16em;
+  }
+  .canvas-op-sup,
+  .canvas-op-sub {
+    font-size: 0.68em;
+    line-height: 1;
+  }
+  .canvas-math sub,
+  .canvas-math sup {
+    font-size: 0.72em;
+    line-height: 0;
+  }
 }

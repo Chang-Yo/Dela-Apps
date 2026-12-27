@@ -35,7 +35,10 @@ function ConnectForm({ api, done }: { api: PageContext; done?: () => void }) {
     setError(undefined);
     try {
       const state = await api.backend.call<CanvasState>('connect', token);
+      // 切换账号或重新连接后立刻清除旧详情、旧作业查询缓存与旧刷新进度（满足 A11 账号隔离）。
       cache.removeQueries({ queryKey: ['canvas', 'page'] });
+      cache.removeQueries({ queryKey: ['canvas', 'assignments'] });
+      cache.setQueryData(['assignmentsSync'], null);
       cache.setQueryData(['canvas'], state);
       done?.();
     } catch (cause) {
@@ -108,7 +111,10 @@ export function Account({ api, onChange }: { api: PageContext; onChange: () => v
   const disconnect = useMutation({
     mutationFn: () => api.backend.call<CanvasState>('disconnect'),
     onSuccess: (state) => {
+      // 断开连接后同步清理详情、作业列表缓存及进度状态，防止旧账号信息残留。
       cache.removeQueries({ queryKey: ['canvas', 'page'] });
+      cache.removeQueries({ queryKey: ['canvas', 'assignments'] });
+      cache.setQueryData(['assignmentsSync'], null);
       cache.setQueryData(['canvas'], state);
       onChange();
       setAction(null);
