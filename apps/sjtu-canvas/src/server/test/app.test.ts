@@ -543,30 +543,31 @@ it('硬链接返回 ENOTSUP 时在回退复制开始前取消不会留下目标�
 
 it('硬链接返回 ENOTSUP 时在回退复制期间取消会按目标身份清理残留文件', async () => {
   const { copyNew, publishExclusiveFile } = await import('../files');
-  const { statSync } = await import('node:fs');
   const out = join(root, 'fallback-cancel-during');
   mkdirSync(out, { recursive: true });
   const source = join(out, 'source.bin');
-  const target = join(out, '课件.pdf');
   writeFileSync(source, Buffer.alloc(8 * 1024 * 1024, 0x43));
   const controller = new AbortController();
   const reason = new Error('fallback-during-cancel');
-  const pending = copyNew(source, out, '课件.pdf', controller.signal, (from, to, sig, expected) =>
-    publishExclusiveFile(from, to, expected, sig, async () => {
-      throw Object.assign(new Error('not supported'), { code: 'ENOTSUP' });
-    }),
-  );
   let sawTarget = false;
-  for (let i = 0; i < 400; i++) {
-    if (readdirSync(out).includes('课件.pdf') && statSync(target).size > 0) {
-      sawTarget = true;
-      break;
-    }
-    await new Promise<void>((resolve) => setImmediate(resolve));
-  }
+  await expect(
+    copyNew(source, out, '课件.pdf', controller.signal, (from, to, sig, expected) =>
+      publishExclusiveFile(
+        from,
+        to,
+        expected,
+        sig,
+        async () => {
+          throw Object.assign(new Error('not supported'), { code: 'ENOTSUP' });
+        },
+        (openedPath) => {
+          sawTarget = readdirSync(out).includes('课件.pdf') && openedPath === join(out, '课件.pdf');
+          controller.abort(reason);
+        },
+      ),
+    ),
+  ).rejects.toBe(reason);
   expect(sawTarget).toBe(true);
-  controller.abort(reason);
-  await expect(pending).rejects.toBe(reason);
   expect(readdirSync(out)).toEqual(['source.bin']);
 });
 
@@ -653,34 +654,30 @@ it('硬链接发布后目标身份不匹配时拒绝返回成功且不误删目�
 
 it('回退复制期间目标文件被移走时明确失败且不返回不存在的路径', async () => {
   const { copyNew, publishExclusiveFile } = await import('../files');
-  const { statSync } = await import('node:fs');
   const out = join(root, 'fallback-target-moved');
   mkdirSync(out, { recursive: true });
   const source = join(out, 'source.bin');
-  const target = join(out, '课件.pdf');
   const saved = join(out, '课件.pdf.saved');
   writeFileSync(source, Buffer.alloc(8 * 1024 * 1024, 0x45));
-  const pending = copyNew(
-    source,
-    out,
-    '课件.pdf',
-    new AbortController().signal,
-    (from, to, sig, expected) =>
-      publishExclusiveFile(from, to, expected, sig, async () => {
-        throw Object.assign(new Error('not supported'), { code: 'ENOTSUP' });
-      }),
-  );
   let sawTarget = false;
-  for (let i = 0; i < 400; i++) {
-    if (readdirSync(out).includes('课件.pdf') && statSync(target).size > 0) {
-      sawTarget = true;
-      break;
-    }
-    await new Promise<void>((resolve) => setImmediate(resolve));
-  }
+  await expect(
+    copyNew(source, out, '课件.pdf', new AbortController().signal, (from, to, sig, expected) =>
+      publishExclusiveFile(
+        from,
+        to,
+        expected,
+        sig,
+        async () => {
+          throw Object.assign(new Error('not supported'), { code: 'ENOTSUP' });
+        },
+        (openedPath) => {
+          sawTarget = true;
+          renameSync(openedPath, saved);
+        },
+      ),
+    ),
+  ).rejects.toThrow('导出目标文件已变更或不存在');
   expect(sawTarget).toBe(true);
-  renameSync(target, saved);
-  await expect(pending).rejects.toThrow('导出目标文件已变更或不存在');
   expect(readdirSync(out)).not.toContain('课件.pdf');
   expect(readFileSync(saved).byteLength).toBe(8 * 1024 * 1024);
   expect(readdirSync(out).filter((name) => name.startsWith('.delion-export-'))).toEqual([]);
@@ -688,35 +685,32 @@ it('回退复制期间目标文件被移走时明确失败且不返回不存在�
 
 it('回退复制期间目标文件被替换时明确失败且保留替换文件与原件', async () => {
   const { copyNew, publishExclusiveFile } = await import('../files');
-  const { statSync } = await import('node:fs');
   const out = join(root, 'fallback-target-replaced');
   mkdirSync(out, { recursive: true });
   const source = join(out, 'source.bin');
   const target = join(out, '课件.pdf');
   const saved = join(out, '课件.pdf.saved');
   writeFileSync(source, Buffer.alloc(8 * 1024 * 1024, 0x46));
-  const pending = copyNew(
-    source,
-    out,
-    '课件.pdf',
-    new AbortController().signal,
-    (from, to, sig, expected) =>
-      publishExclusiveFile(from, to, expected, sig, async () => {
-        throw Object.assign(new Error('not supported'), { code: 'ENOTSUP' });
-      }),
-  );
   let sawTarget = false;
-  for (let i = 0; i < 400; i++) {
-    if (readdirSync(out).includes('课件.pdf') && statSync(target).size > 0) {
-      sawTarget = true;
-      break;
-    }
-    await new Promise<void>((resolve) => setImmediate(resolve));
-  }
+  await expect(
+    copyNew(source, out, '课件.pdf', new AbortController().signal, (from, to, sig, expected) =>
+      publishExclusiveFile(
+        from,
+        to,
+        expected,
+        sig,
+        async () => {
+          throw Object.assign(new Error('not supported'), { code: 'ENOTSUP' });
+        },
+        (openedPath) => {
+          sawTarget = true;
+          renameSync(openedPath, saved);
+          writeFileSync(openedPath, 'decoy');
+        },
+      ),
+    ),
+  ).rejects.toThrow('导出目标文件已变更或不存在');
   expect(sawTarget).toBe(true);
-  renameSync(target, saved);
-  writeFileSync(target, 'decoy');
-  await expect(pending).rejects.toThrow('导出目标文件已变更或不存在');
   expect(readFileSync(target, 'utf8')).toBe('decoy');
   expect(readFileSync(saved).byteLength).toBe(8 * 1024 * 1024);
   expect(readdirSync(out).filter((name) => name.startsWith('.delion-export-'))).toEqual([]);
@@ -729,13 +723,13 @@ it('MCP link_canvas_source 在回退复制正常、目标被替换与目标被�
   const cachedPath = join(root, cached.path);
   writeFileSync(cachedPath, Buffer.alloc(8 * 1024 * 1024, 0x47));
   const { copyNew, publishExclusiveFile } = await import('../files');
-  const { statSync } = await import('node:fs');
   const server = tools(app, host.context);
   const client = new Client({ name: 'test', version: '1' });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(a), client.connect(b)]);
   const originalExport = session.files.exportSource;
   let currentOut = '';
+  let onOpened: ((to: string) => void) | undefined;
   session.files.exportSource = async (_id, target, name, callSignal) =>
     copyNew(
       cachedPath,
@@ -743,21 +737,20 @@ it('MCP link_canvas_source 在回退复制正常、目标被替换与目标被�
       name?.trim() || '课件.pdf',
       callSignal ?? session.signal,
       (from, to, sig, expected) =>
-        publishExclusiveFile(from, to, expected, sig, async () => {
-          throw Object.assign(new Error('not supported'), { code: 'ENOTSUP' });
-        }),
+        publishExclusiveFile(
+          from,
+          to,
+          expected,
+          sig,
+          async () => {
+            throw Object.assign(new Error('not supported'), { code: 'ENOTSUP' });
+          },
+          onOpened,
+        ),
     );
-  const waitForTarget = async (target: string) => {
-    for (let i = 0; i < 400; i++) {
-      if (readdirSync(currentOut).includes('课件.pdf') && statSync(target).size > 0) {
-        return true;
-      }
-      await new Promise<void>((resolve) => setImmediate(resolve));
-    }
-    return false;
-  };
   try {
     // 1. 正常回退复制
+    onOpened = undefined;
     currentOut = join(root, 'mcp-fallback-ok');
     mkdirSync(currentOut, { recursive: true });
     host.remote.destination = currentOut;
@@ -778,14 +771,14 @@ it('MCP link_canvas_source 在回退复制正常、目标被替换与目标被�
     host.remote.destination = currentOut;
     const replaceTarget = join(currentOut, '课件.pdf');
     const replaceSaved = join(currentOut, '课件.pdf.saved');
-    const replaceCall = client.callTool({
+    onOpened = (openedPath) => {
+      renameSync(openedPath, replaceSaved);
+      writeFileSync(openedPath, 'decoy');
+    };
+    const replaceRes = await client.callTool({
       name: 'link_canvas_source',
       arguments: { sourceId: 'canvas-file:77' },
     });
-    expect(await waitForTarget(replaceTarget)).toBe(true);
-    renameSync(replaceTarget, replaceSaved);
-    writeFileSync(replaceTarget, 'decoy');
-    const replaceRes = await replaceCall;
     expect(replaceRes.isError).toBe(true);
     expect(readFileSync(replaceTarget, 'utf8')).toBe('decoy');
     expect(readFileSync(replaceSaved).byteLength).toBe(8 * 1024 * 1024);
@@ -795,20 +788,20 @@ it('MCP link_canvas_source 在回退复制正常、目标被替换与目标被�
     currentOut = join(root, 'mcp-fallback-move');
     mkdirSync(currentOut, { recursive: true });
     host.remote.destination = currentOut;
-    const moveTarget = join(currentOut, '课件.pdf');
     const moveSaved = join(currentOut, '课件.pdf.saved');
-    const moveCall = client.callTool({
+    onOpened = (openedPath) => {
+      renameSync(openedPath, moveSaved);
+    };
+    const moveRes = await client.callTool({
       name: 'link_canvas_source',
       arguments: { sourceId: 'canvas-file:77' },
     });
-    expect(await waitForTarget(moveTarget)).toBe(true);
-    renameSync(moveTarget, moveSaved);
-    const moveRes = await moveCall;
     expect(moveRes.isError).toBe(true);
     expect(readdirSync(currentOut)).not.toContain('课件.pdf');
     expect(readFileSync(moveSaved).byteLength).toBe(8 * 1024 * 1024);
     expect(readdirSync(currentOut).filter((n) => n.startsWith('.delion-export-'))).toEqual([]);
   } finally {
+    onOpened = undefined;
     session.files.exportSource = originalExport;
     await Promise.all([client.close(), server.close()]);
   }
@@ -871,22 +864,25 @@ it('exportSource 复制期间目标路径新出现文件时取消不得误删新
   const reason = new Error('mid-export-cancel');
   const { statSync } = await import('node:fs');
   const pending = session.files.exportSource('canvas-file:77', out, '课件.pdf', controller.signal);
-  let sawStaging = false;
-  for (let i = 0; i < 200; i++) {
-    const tmpName = readdirSync(out).find((entry) => entry.startsWith('.delion-export-'));
-    if (tmpName) {
-      const size = statSync(join(out, tmpName)).size;
-      if (size > 0) {
+  try {
+    let sawStaging = false;
+    const deadline = Date.now() + 2000;
+    while (Date.now() < deadline) {
+      const tmpName = readdirSync(out).find((entry) => entry.startsWith('.delion-export-'));
+      if (tmpName && statSync(join(out, tmpName)).size > 0) {
         sawStaging = true;
         break;
       }
+      await new Promise<void>((resolve) => setTimeout(resolve, 1));
     }
-    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(sawStaging).toBe(true);
+    writeFileSync(target, 'user-replacement');
+    controller.abort(reason);
+    await expect(pending).rejects.toBe(reason);
+  } finally {
+    controller.abort(reason);
+    await pending.catch(() => {});
   }
-  expect(sawStaging).toBe(true);
-  writeFileSync(target, 'user-replacement');
-  controller.abort(reason);
-  await expect(pending).rejects.toBe(reason);
   expect(readFileSync(target, 'utf8')).toBe('user-replacement');
   expect(readdirSync(out).filter((entry) => entry.startsWith('.delion-export-'))).toEqual([]);
 });
@@ -900,24 +896,32 @@ it('copyNew 复制期间临时文件被重命名并被同路径新文件替换�
   const target = join(out, '课件.pdf');
   const moved = join(out, 'moved.pdf');
   writeFileSync(source, Buffer.alloc(8 * 1024 * 1024, 0x61));
+  const waitStaging = async (exclude?: string) => {
+    const deadline = Date.now() + 2000;
+    while (Date.now() < deadline) {
+      const tmpName = readdirSync(out).find(
+        (entry) => entry.startsWith('.delion-export-') && entry !== exclude,
+      );
+      if (tmpName) {
+        const candidate = join(out, tmpName);
+        if (statSync(candidate).size > 0) return candidate;
+      }
+      await new Promise<void>((resolve) => setTimeout(resolve, 1));
+    }
+    return null;
+  };
   const controller = new AbortController();
   const reason = new Error('temp-replaced-cancel');
   const pending = copyNew(source, out, '课件.pdf', controller.signal);
-  let stagedPath: string | null = null;
-  for (let i = 0; i < 200; i++) {
-    const tmpName = readdirSync(out).find((entry) => entry.startsWith('.delion-export-'));
-    if (tmpName) {
-      const candidate = join(out, tmpName);
-      if (statSync(candidate).size > 0) {
-        stagedPath = candidate;
-        break;
-      }
-    }
-    await new Promise<void>((resolve) => setImmediate(resolve));
+  try {
+    const stagedPath = await waitStaging();
+    expect(stagedPath).not.toBeNull();
+    controller.abort(reason);
+    await expect(pending).rejects.toBe(reason);
+  } finally {
+    controller.abort(reason);
+    await pending.catch(() => {});
   }
-  expect(stagedPath).not.toBeNull();
-  controller.abort(reason);
-  await expect(pending).rejects.toBe(reason);
   // Rename/replace check: verify unlink refuses a decoy file with a different inode at the staged path
   const { open, lstat } = await import('node:fs/promises');
   const probe = join(out, '.delion-export-decoy.tmp');
@@ -933,34 +937,26 @@ it('copyNew 复制期间临时文件被重命名并被同路径新文件替换�
   const controller2 = new AbortController();
   const reason2 = new Error('live-temp-replaced');
   const pending2 = copyNew(source, out, '课件.pdf', controller2.signal);
-  let liveTmp: string | null = null;
-  for (let i = 0; i < 200; i++) {
-    const tmpName = readdirSync(out).find(
-      (entry) => entry.startsWith('.delion-export-') && entry !== '.delion-export-decoy.tmp',
-    );
-    if (tmpName) {
-      const candidate = join(out, tmpName);
-      if (statSync(candidate).size > 0) {
-        liveTmp = candidate;
-        break;
-      }
-    }
-    await new Promise<void>((resolve) => setImmediate(resolve));
-  }
-  expect(liveTmp).not.toBeNull();
-  const liveMoved = join(out, 'live-moved.pdf');
   try {
-    renameSync(liveTmp!, liveMoved);
-    writeFileSync(liveTmp!, 'live-decoy');
-  } catch {
-    // On Windows an open FileHandle without FILE_SHARE_DELETE can prevent rename; target creation still must be preserved.
-  }
-  writeFileSync(target, 'user-replacement');
-  controller2.abort(reason2);
-  await expect(pending2).rejects.toBe(reason2);
-  expect(readFileSync(target, 'utf8')).toBe('user-replacement');
-  if (readdirSync(out).includes('live-moved.pdf')) {
-    expect(readFileSync(liveTmp!, 'utf8')).toBe('live-decoy');
+    const liveTmp = await waitStaging('.delion-export-decoy.tmp');
+    expect(liveTmp).not.toBeNull();
+    const liveMoved = join(out, 'live-moved.pdf');
+    try {
+      renameSync(liveTmp!, liveMoved);
+      writeFileSync(liveTmp!, 'live-decoy');
+    } catch {
+      // On Windows an open FileHandle without FILE_SHARE_DELETE can prevent rename; target creation still must be preserved.
+    }
+    writeFileSync(target, 'user-replacement');
+    controller2.abort(reason2);
+    await expect(pending2).rejects.toBe(reason2);
+    expect(readFileSync(target, 'utf8')).toBe('user-replacement');
+    if (readdirSync(out).includes('live-moved.pdf')) {
+      expect(readFileSync(liveTmp!, 'utf8')).toBe('live-decoy');
+    }
+  } finally {
+    controller2.abort(reason2);
+    await pending2.catch(() => {});
   }
   expect(readFileSync(moved, 'utf8')).toBe('partial');
   expect(readFileSync(probe, 'utf8')).toBe('decoy-temp');

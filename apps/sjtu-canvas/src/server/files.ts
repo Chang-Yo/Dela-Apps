@@ -491,6 +491,7 @@ export async function publishExclusiveFile(
   expected: FileIdentity,
   callSignal: AbortSignal,
   linkFile: typeof link = link,
+  onFallbackOpened?: (to: string) => Promise<void> | void,
 ): Promise<{ identity: FileIdentity }> {
   callSignal.throwIfAborted();
   const pre = await lstat(from, { bigint: true });
@@ -542,6 +543,10 @@ export async function publishExclusiveFile(
       const dstStat = await dstHandle.stat({ bigint: true });
       dstIdentity = { dev: dstStat.dev, ino: dstStat.ino };
       callSignal.throwIfAborted();
+      if (onFallbackOpened) {
+        await onFallbackOpened(to);
+        callSignal.throwIfAborted();
+      }
       srcStream = srcHandle.createReadStream({ autoClose: true });
       dstStream = dstHandle.createWriteStream({ autoClose: true });
       await pipeline(srcStream, dstStream, { signal: callSignal });

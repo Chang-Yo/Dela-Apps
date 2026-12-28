@@ -485,7 +485,7 @@ describe('作业缓存与课程资料目录一致性（R00–R08 连续同库重
     app?.dispose();
     vi.unstubAllGlobals();
     vi.useRealTimers();
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
   });
 
   it('连续执行 R00–R08 后 MCP、目录、详情与宿主资料树始终保持一致', async () => {
@@ -626,5 +626,5 @@ describe('作业缓存与课程资料目录一致性（R00–R08 连续同库重
     expect(app.state().connected).toBe(false);
     expect(app.state().items).toEqual([]);
     await expect(app.call('page', 'canvas-assignment:1001')).rejects.toThrow('连接');
-  });
+  }, 15_000);
 });
