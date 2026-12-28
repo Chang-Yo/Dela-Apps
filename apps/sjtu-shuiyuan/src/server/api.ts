@@ -442,12 +442,16 @@ export function shuiyuan(context: AppContext) {
     background?: AbortSignal,
   ): Promise<unknown> {
     const active = session.signal;
+    const requestSignal = init?.signal ?? undefined;
+    requestSignal?.throwIfAborted();
     const credential = await loadCredential();
+    requestSignal?.throwIfAborted();
     if (!credential) throw new Error('尚未绑定水源社区');
     let response: Response;
     do {
       if (background) await waitForShuiyuanBackgroundSlot(background);
       else recordShuiyuanRequest();
+      requestSignal?.throwIfAborted();
       const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
       try {
         response = await fetch(`${SHUIYUAN_ORIGIN}${path}`, {
@@ -465,25 +469,47 @@ export function shuiyuan(context: AppContext) {
             active,
             timeout,
             ...(background ? [background] : []),
+            ...(requestSignal ? [requestSignal] : []),
           ]),
         });
-      } catch {
+      } catch (error) {
+        requestSignal?.throwIfAborted();
         background?.throwIfAborted();
-        throw new Error('无法连接水源社区，请检查网络后重试');
+        context.signal.throwIfAborted();
+        active.throwIfAborted();
+        throw new Error('无法连接水源社区，请检查网络后重试', { cause: error });
       }
       noteShuiyuanResponse(response);
       if (background && response.status === 429) await response.body?.cancel();
     } while (background && response.status === 429);
-    if (response.ok) {
-      const value = await response.json().catch(() => null);
+    const checkAborted = () => {
+      requestSignal?.throwIfAborted();
+      background?.throwIfAborted();
+      context.signal.throwIfAborted();
       active.throwIfAborted();
+    };
+    const readJsonBody = async (): Promise<unknown> => {
+      let value: unknown;
+      try {
+        value = await response.json();
+      } catch (error) {
+        checkAborted();
+        void error;
+        value = null;
+      }
+      checkAborted();
       return value;
+    };
+    checkAborted();
+    if (response.ok) {
+      return readJsonBody();
     }
     if (response.status === 401 || response.status === 403) {
       throw new Error('水源拒绝了该操作（HTTP 403）：密钥可能已失效或缺少写权限，请重新绑定');
     }
     if (response.status === 429) throw new Error('请求过于频繁，已触发水源限流，请稍后再试');
-    const payload = (await response.json().catch(() => null)) as { errors?: string[] } | null;
+    const payload = (await readJsonBody()) as { errors?: string[] } | null;
+    checkAborted();
     const detail = payload?.errors?.join('；');
     throw new Error(detail ? `水源返回错误：${detail}` : `水源接口返回 ${response.status}`);
   }
@@ -491,12 +517,13 @@ export function shuiyuan(context: AppContext) {
   let cachedStructure: { value: ShuiyuanSiteStructure; at: number } | null = null;
   let cachedCounts: { value: ShuiyuanCounts; at: number } | null = null;
 
-  async function getShuiyuanSiteStructure(): Promise<ShuiyuanSiteStructure> {
+  async function getShuiyuanSiteStructure(signal?: AbortSignal): Promise<ShuiyuanSiteStructure> {
+    signal?.throwIfAborted();
     if (cachedStructure && Date.now() - cachedStructure.at < STRUCTURE_TTL_MS) {
       return cachedStructure.value;
     }
     // 完整分类树来自 site.json（categories.json 不含子分类对象，实测）。
-    const site = (await shuiyuanRequest('/site.json')) as {
+    const site = (await shuiyuanRequest('/site.json', signal ? { signal } : undefined)) as {
       categories?: Array<Record<string, unknown>>;
       top_tags?: Array<Record<string, unknown>>;
       custom_emoji?: Array<Record<string, unknown>>;
@@ -547,7 +574,9 @@ export function shuiyuan(context: AppContext) {
   async function listShuiyuanTopics(
     feedInput: unknown,
     moreUrlInput?: unknown,
+    signal?: AbortSignal,
   ): Promise<ShuiyuanTopicPage> {
+    signal?.throwIfAborted();
     const feed = feedInputSchema.parse(feedInput) as ShuiyuanFeed;
     const morePath = moreUrlInput === undefined ? null : moreUrlToPath(moreUrlInput);
     if (morePath) {
@@ -565,7 +594,10 @@ export function shuiyuan(context: AppContext) {
             .parse(new URL(morePath, SHUIYUAN_ORIGIN).searchParams.get('page'))
         : 1;
       return mapSearchResult(
-        await shuiyuanRequest(`/search.json?q=${encodeURIComponent(feed.query)}&page=${page}`),
+        await shuiyuanRequest(
+          `/search.json?q=${encodeURIComponent(feed.query)}&page=${page}`,
+          signal ? { signal } : undefined,
+        ),
         feed.query,
         page,
       );
@@ -578,12 +610,12 @@ export function shuiyuan(context: AppContext) {
     else if (feed.kind === 'tag') path = `/tag/${encodeURIComponent(feed.tag)}.json`;
     else {
       // 类别端点需要 slug；从缓存的分类树里找，缓存按 TTL 过期刷新。
-      const structure = await getShuiyuanSiteStructure();
+      const structure = await getShuiyuanSiteStructure(signal);
       const category = structure.categories.find((item) => item.id === feed.categoryId);
       if (!category) throw new Error('该分类不存在，请刷新后重试');
       path = `/c/${category.slug}/${category.id}.json`;
     }
-    return mapTopicList(await shuiyuanRequest(path));
+    return mapTopicList(await shuiyuanRequest(path, signal ? { signal } : undefined));
   }
 
   function mapSearchResult(payload: unknown, query: string, page: number): ShuiyuanTopicPage {
@@ -626,14 +658,18 @@ export function shuiyuan(context: AppContext) {
     idInput: unknown,
     postNumberInput?: unknown,
     background?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<ShuiyuanTopicDetail> {
+    signal?.throwIfAborted();
     const id = z.number().int().positive().parse(idInput);
     const postNumber =
       postNumberInput === undefined
         ? undefined
         : z.number().int().positive().parse(postNumberInput);
     const path = postNumber === undefined ? `/t/${id}.json` : `/t/${id}/${postNumber}.json`;
-    const parsed = rawDetailSchema.parse(await shuiyuanRequest(path, undefined, background));
+    const parsed = rawDetailSchema.parse(
+      await shuiyuanRequest(path, signal ? { signal } : undefined, background),
+    );
     return {
       id: parsed.id,
       title: parsed.title ?? parsed.fancy_title ?? '(无标题)',
@@ -658,14 +694,22 @@ export function shuiyuan(context: AppContext) {
     topicIdInput: unknown,
     postIdsInput: unknown,
     background?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<ShuiyuanPost[]> {
+    signal?.throwIfAborted();
     const topicId = z.number().int().positive().parse(topicIdInput);
     const postIds = z.array(z.number().int().positive()).min(1).max(100).parse(postIdsInput);
     const query = postIds.map((postId) => `post_ids[]=${postId}`).join('&');
     const parsed = z
       .object({ post_stream: z.object({ posts: z.array(rawPostSchema).nullish() }).passthrough() })
       .passthrough()
-      .parse(await shuiyuanRequest(`/t/${topicId}/posts.json?${query}`, undefined, background));
+      .parse(
+        await shuiyuanRequest(
+          `/t/${topicId}/posts.json?${query}`,
+          signal ? { signal } : undefined,
+          background,
+        ),
+      );
     return (parsed.post_stream.posts ?? []).map(mapPost);
   }
 

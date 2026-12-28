@@ -80,22 +80,25 @@ export function catalog({ queryTeachingPage, requestTeachingScript }: Teaching) 
       className: keyword.optional(),
       generalEducation: z.boolean().optional(),
     }),
-    async ({
-      semester = currentSemester(),
-      course,
-      department,
-      cohort,
-      className,
-      generalEducation,
-      page,
-    }) => {
+    async (
+      {
+        semester = currentSemester(),
+        course,
+        department,
+        cohort,
+        className,
+        generalEducation,
+        page,
+      },
+      signal,
+    ) => {
       const params: Record<string, string> = semesterParams(semester);
       if (course) params.kcdm = course;
       if (className) params.jxbmc = className;
       if (cohort) params.nj = cohort;
       if (generalEducation !== undefined) params.sftsk = generalEducation ? '是' : '否';
       if (department) {
-        const $ = load(await requestTeachingScript(offeringsPage));
+        const $ = load(await requestTeachingScript(offeringsPage, undefined, signal));
         const choices = $('select[name=kkbm_id] option')
           .toArray()
           .filter((e) => e.attribs.value && $(e).text().includes(department));
@@ -108,7 +111,10 @@ export function catalog({ queryTeachingPage, requestTeachingScript }: Teaching) 
       const url =
         CAMPUS_ORIGIN +
         '/design/funcData_cxFuncDataList.html?func_widget_guid=8B04B7BBB49C4455E0530200A8C06482&gnmkdm=N2199113';
-      return { semester, ...(await queryTeachingPage(url, params, offering, page, offeringsPage)) };
+      return {
+        semester,
+        ...(await queryTeachingPage(url, params, offering, page, offeringsPage, signal)),
+      };
     },
   );
 
@@ -138,13 +144,15 @@ export function catalog({ queryTeachingPage, requestTeachingScript }: Teaching) 
   const syllabi = tool(
     'Search official syllabi by term and course name or code. Select by coordinator and syllabusId.',
     z.strictObject({ ...termPage, course: keyword }),
-    async ({ semester = currentSemester(), course, page }) => ({
+    async ({ semester = currentSemester(), course, page }, signal) => ({
       semester,
       ...(await queryTeachingPage(
         CAMPUS_ORIGIN + '/kckgl/kcdgwh_cxKcdgwhIndex.html?doType=query&gnmkdm=N151029',
         { ...semesterParams(semester), kch: course },
         outline,
         page,
+        undefined,
+        signal,
       )),
     }),
   );
@@ -172,10 +180,10 @@ export function catalog({ queryTeachingPage, requestTeachingScript }: Teaching) 
   const syllabus = tool(
     'Read one official syllabus by syllabusId from syllabi, including assessment, chapters and textbooks where published.',
     z.strictObject({ syllabusId }),
-    async ({ syllabusId }) => {
+    async ({ syllabusId }, signal) => {
       const url =
         CAMPUS_ORIGIN + '/kckgl/kcdgwh_ckKcdgxx.html?gnmkdm=N151029&kcdg_id=' + syllabusId;
-      const $ = load(await requestTeachingScript(url));
+      const $ = load(await requestTeachingScript(url, undefined, signal));
       const field = (name: string) => String($('#' + name).val() ?? '').trim();
       if (!field('kch_id') || !field('xnm') || !field('xqm') || !field('kcmc_cx'))
         throw new Error('未找到课程大纲，请重新查询该学期的大纲列表');
@@ -189,11 +197,13 @@ export function catalog({ queryTeachingPage, requestTeachingScript }: Teaching) 
       const chapters = await requestTeachingScript(
         base + 'Jxnrjdxx.html?doType=query&' + params,
         teachingPost({}, url),
+        signal,
       );
       params.set('model.lyFlag', field('lyFlag'));
       const books = await requestTeachingScript(
         base + 'Jckcxx.html?' + params,
         teachingPost({}, url),
+        signal,
       );
       return {
         freshness: { kind: 'realtime' as const },
@@ -251,7 +261,10 @@ export function catalog({ queryTeachingPage, requestTeachingScript }: Teaching) 
       className: keyword.optional(),
       week: z.int().min(1).max(30).optional(),
     }),
-    async ({ semester = currentSemester(), courseCode, teacher, className, week, page }) => {
+    async (
+      { semester = currentSemester(), courseCode, teacher, className, week, page },
+      signal,
+    ) => {
       const params = {
         ...semesterParams(semester),
         kch: courseCode,
@@ -266,6 +279,8 @@ export function catalog({ queryTeachingPage, requestTeachingScript }: Teaching) 
           params,
           progress,
           page,
+          undefined,
+          signal,
         )),
       };
     },

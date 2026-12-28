@@ -53,12 +53,14 @@ export function gradeTools({ requestTeachingScript, queryTeachingPage }: Teachin
   const grades = tool(
     'Read personal historical grades. Limit to a term when possible. Omit semester for all terms.',
     z.strictObject({ semester: teachingSemester.optional(), page: teachingPage }),
-    ({ semester, page }) =>
+    ({ semester, page }, signal) =>
       queryTeachingPage(
         CAMPUS_ORIGIN + '/cjcx/cjcx_cxXsgrcj.html?doType=query&gnmkdm=N305005',
         semester ? semesterParams(semester) : { xnm: '', xqm: '' },
         grade,
         page,
+        undefined,
+        signal,
       ),
   );
 
@@ -83,13 +85,15 @@ export function gradeTools({ requestTeachingScript, queryTeachingPage }: Teachin
       page: teachingPage,
       componentPage: teachingPage,
     }),
-    async ({ semester, courseCode, className, page, componentPage }) => {
+    async ({ semester, courseCode, className, page, componentPage }, signal) => {
       const term = semesterParams(semester);
       const result = await queryTeachingPage(
         CAMPUS_ORIGIN + '/cjcx/cjcx_cxXsKcList.html?gnmkdm=N305007',
         term,
         gradedCourse,
         page,
+        undefined,
+        signal,
       );
       const courses = result.items.map((row) => ({
         courseCode: row.kch,
@@ -114,6 +118,8 @@ export function gradeTools({ requestTeachingScript, queryTeachingPage }: Teachin
         { ...term, jxb_id: selected.jxb_id },
         component,
         componentPage,
+        undefined,
+        signal,
       );
       return { semester, course: courses[result.items.indexOf(selected)], components: parts };
     },
@@ -134,8 +140,15 @@ export function gradeTools({ requestTeachingScript, queryTeachingPage }: Teachin
   }
 
   // 按教务网页面载入学校的默认统计条件，避免本地重算时漏掉排除课程和特殊成绩。
-  async function statisticsParams(start: string, end: string, scope?: 'all' | 'core') {
-    const $ = load(await requestTeachingScript(gpaUrl + '&layout=default'));
+  async function statisticsParams(
+    start: string,
+    end: string,
+    scope?: 'all' | 'core',
+    signal?: AbortSignal,
+  ) {
+    const $ = load(
+      await requestTeachingScript(gpaUrl + '&layout=default', undefined, 'utf8', signal),
+    );
     const from = termCode(start);
     const to = termCode(end);
     if (
@@ -145,7 +158,12 @@ export function gradeTools({ requestTeachingScript, queryTeachingPage }: Teachin
     )
       throw new Error('教务网未开放该统计区间，请核对学期');
     const fields = readTeachingJson(
-      await requestTeachingScript(CAMPUS_ORIGIN + '/cjgl/common_cxGnzdxxList.html?gnmkdm=N309130'),
+      await requestTeachingScript(
+        CAMPUS_ORIGIN + '/cjgl/common_cxGnzdxxList.html?gnmkdm=N309130',
+        undefined,
+        'utf8',
+        signal,
+      ),
       defaults,
     );
     for (const { szz, szzlx, zdm } of fields) {
@@ -221,15 +239,24 @@ export function gradeTools({ requestTeachingScript, queryTeachingPage }: Teachin
         page: teachingPage,
       })
       .refine((v) => v.startSemester <= v.endSemester, 'Choose a chronological semester range.'),
-    async ({ startSemester, endSemester, scope, detail, page }) => {
-      const params = await statisticsParams(startSemester, endSemester, scope);
+    async ({ startSemester, endSemester, scope, detail, page }, signal) => {
+      const params = await statisticsParams(startSemester, endSemester, scope, signal);
       const message = await requestTeachingScript(
         CAMPUS_ORIGIN + '/cjpmtj/gpapmtj_tjGpapmtj.html?gnmkdm=N309131',
         teachingPost(params, gpaUrl),
+        'utf8',
+        signal,
       );
       if (readTeachingJson(message, z.string()) !== '统计成功！')
         throw new Error('教务网未确认统计成功，请到 GPA / 学积分查询页核对');
-      const result = await queryTeachingPage(gpaUrl + '&doType=query', params, summary, 1, gpaUrl);
+      const result = await queryTeachingPage(
+        gpaUrl + '&doType=query',
+        params,
+        summary,
+        1,
+        gpaUrl,
+        signal,
+      );
       const row = result.items[0];
       if (
         !row ||
@@ -262,6 +289,7 @@ export function gradeTools({ requestTeachingScript, queryTeachingPage }: Teachin
         grade,
         page,
         gpaUrl,
+        signal,
       );
       return { ...output, detail, records };
     },

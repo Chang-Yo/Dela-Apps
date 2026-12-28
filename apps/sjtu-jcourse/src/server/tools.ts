@@ -4,14 +4,18 @@ import type { z } from 'zod';
 export function tool<T extends z.ZodObject, R>(
   description: string,
   inputSchema: T,
-  run: (args: z.output<T>) => R,
+  run: (args: z.output<T>, signal?: AbortSignal) => R,
 ) {
-  return { description, inputSchema, execute: (input: unknown) => run(inputSchema.parse(input)) };
+  return {
+    description,
+    inputSchema,
+    execute: (input: unknown, signal?: AbortSignal) => run(inputSchema.parse(input), signal),
+  };
 }
 type Command = {
   description: string;
   inputSchema: z.ZodObject;
-  execute: (input: unknown) => unknown;
+  execute: (input: unknown, signal?: AbortSignal) => unknown;
 };
 
 export function tools(version: string, commands: Record<string, Command>) {
@@ -25,8 +29,9 @@ export function tools(version: string, commands: Record<string, Command>) {
         inputSchema: command.inputSchema,
         annotations: { readOnlyHint: !mutating, destructiveHint: mutating },
       },
-      async (args) => {
-        const result = await command.execute(args);
+      async (args, extra) => {
+        extra.signal.throwIfAborted();
+        const result = await command.execute(args, extra.signal);
         const data =
           result && typeof result === 'object' && !Array.isArray(result)
             ? { ...result }

@@ -331,3 +331,41 @@ it('用户取消保存时原验证码作废，不会自动再次下载', async (
   expect(context.dialogs.saveFile).toHaveBeenCalledTimes(1);
   expect(request).toHaveBeenCalledTimes(5);
 });
+
+it('预取消的 signal 会阻止列表和正文请求发起网络调用', async () => {
+  const { api } = setup();
+  const controller = new AbortController();
+  controller.abort(new Error('request-cancelled'));
+  await expect(api.list(true, controller.signal)).rejects.toThrow('request-cancelled');
+  await expect(api.notice('jwc:991', controller.signal)).rejects.toThrow('request-cancelled');
+  expect(request).not.toHaveBeenCalled();
+});
+
+it('304 响应到达时取消不会更新缓存 checkedAt', async () => {
+  const { api, context } = setup();
+  request.mockResolvedValueOnce(page(list(row(991))));
+  await api.list(true);
+  const setSpy = vi.spyOn(context.storage, 'set');
+  const controller = new AbortController();
+  request.mockImplementationOnce(async () => {
+    controller.abort(new Error('cancel-on-304'));
+    return new Response(null, { status: 304 });
+  });
+  await expect(api.list(true, controller.signal)).rejects.toThrow('cancel-on-304');
+  expect(setSpy).not.toHaveBeenCalled();
+});
+
+it('串行队列取消中间请求不会破坏后续刷新', async () => {
+  const { api } = setup();
+  const controller = new AbortController();
+  controller.abort(new Error('middle-cancelled'));
+  request.mockResolvedValueOnce(page(list(row(991)))).mockResolvedValueOnce(page(list(row(992))));
+  const [first, second, third] = await Promise.allSettled([
+    api.list(true),
+    api.list(true, controller.signal),
+    api.list(true),
+  ]);
+  expect(first.status).toBe('fulfilled');
+  expect(second.status).toBe('rejected');
+  expect(third.status).toBe('fulfilled');
+});

@@ -63,7 +63,13 @@ export function lessonOccurrences(
   return { items, warnings };
 }
 
-export async function exportCalendar(context: AppContext, snapshot: Snapshot) {
+export async function exportCalendar(
+  context: AppContext,
+  snapshot: Snapshot,
+  requestSignal?: AbortSignal,
+) {
+  const signal = requestSignal ? AbortSignal.any([context.signal, requestSignal]) : context.signal;
+  signal.throwIfAborted();
   const { lessons, semesterStart, semester } = snapshot;
   if (!semesterStart) throw new Error('请先在课表中设置该学期的开学日期');
   const { items, warnings } = lessonOccurrences(
@@ -94,7 +100,7 @@ export async function exportCalendar(context: AppContext, snapshot: Snapshot) {
         .join(' · '),
     });
   }
-  const file = await saveFile(context, '课表-' + semester + '.ics', calendar.toString());
+  const file = await saveFile(context, '课表-' + semester + '.ics', calendar.toString(), signal);
   return {
     name: file?.name ?? null,
     total: file ? items.length : 0,

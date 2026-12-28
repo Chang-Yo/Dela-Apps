@@ -46,11 +46,17 @@ export const teachingPage = z.int().positive().default(1);
 type TeachingResult = { status: number; body: string; headers: Record<string, string> };
 
 export function teaching(context: AppContext) {
+  function combine(requestSignal?: AbortSignal) {
+    return requestSignal ? AbortSignal.any([context.signal, requestSignal]) : context.signal;
+  }
   async function requestTeachingScript(
     url: string,
     request?: ReturnType<typeof teachingPost>,
     encoding: 'utf8' | 'base64' = 'utf8',
+    requestSignal?: AbortSignal,
   ) {
+    const signal = combine(requestSignal);
+    signal.throwIfAborted();
     if (new URL(url).origin !== CAMPUS_ORIGIN) throw new Error('教学信息服务网地址无效');
     const result = await context.connections.call<TeachingResult>('sjtu.campus/teaching.read', {
       url,
@@ -58,6 +64,7 @@ export function teaching(context: AppContext) {
       interactive: false,
       encoding,
     });
+    signal.throwIfAborted();
     if (
       result.status === 901 ||
       result.status === 401 ||
@@ -75,6 +82,7 @@ export function teaching(context: AppContext) {
     row: z.ZodType<T>,
     page: number,
     referer = url,
+    requestSignal?: AbortSignal,
   ) {
     const text = await requestTeachingScript(
       url,
@@ -86,6 +94,8 @@ export function teaching(context: AppContext) {
         },
         referer,
       ),
+      'utf8',
+      requestSignal,
     );
     const result = readTeachingJson(
       text,

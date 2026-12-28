@@ -1,5 +1,5 @@
 import { saveFile } from '../../../../shared/save-file';
-import { writeFile, mkdir } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { AppContext } from '@dela-agent/sdk';
@@ -24,9 +24,12 @@ export function planTools(
   const text = z.string().trim().min(1);
   const programInput = z.strictObject({ cohort, major: text.optional(), page: teachingPage });
 
-  async function resolveMajor(year: string, major: string, menu: string) {
+  async function resolveMajor(year: string, major: string, menu: string, signal?: AbortSignal) {
     const list = await requestTeachingScript(
       CAMPUS_ORIGIN + '/xtgl/comm_cxZydmList.html?gnmkdm=' + menu + '&njdm_id=' + year,
+      undefined,
+      'utf8',
+      signal,
     );
     const majors = readTeachingJson(
       list,
@@ -86,10 +89,10 @@ export function planTools(
     programInput
       .extend({ course: text.optional(), semester: teachingSemester.optional() })
       .refine((input) => input.major || input.course, 'Provide a major or course.'),
-    async ({ cohort, major, course, semester, page }) => {
+    async ({ cohort, major, course, semester, page }, signal) => {
       const params: Record<string, string> = { njdm_id: cohort };
       if (major) {
-        const resolved = await resolveMajor(cohort, major, 'N153521');
+        const resolved = await resolveMajor(cohort, major, 'N153521', signal);
         if (typeof resolved !== 'string') return resolved;
         params.zyh_id = resolved;
       }
@@ -99,7 +102,7 @@ export function planTools(
         params.jyxdxnm = xnm;
         params.jyxdxqm = xqm;
       }
-      return queryTeachingPage(planUrl + '&doType=query', params, planRow, page, planUrl);
+      return queryTeachingPage(planUrl + '&doType=query', params, planRow, page, planUrl, signal);
     },
   );
 
@@ -118,21 +121,24 @@ export function planTools(
     fjsclj: z.string().optional(),
   });
 
-  async function findPrograms({ cohort, major, page }: z.output<typeof programInput>) {
+  async function findPrograms(
+    { cohort, major, page }: z.output<typeof programInput>,
+    signal?: AbortSignal,
+  ) {
     const params: Record<string, string> = { njdm_id: cohort };
     if (major) {
-      const resolved = await resolveMajor(cohort, major, 'N153540');
+      const resolved = await resolveMajor(cohort, major, 'N153540', signal);
       if (typeof resolved !== 'string') return resolved;
       params.zyh_id = resolved;
     }
-    return queryTeachingPage(programsUrl, params, program, page);
+    return queryTeachingPage(programsUrl, params, program, page, programsUrl, signal);
   }
 
   const programPlans = tool(
     'Find official degree programs, minimum credits and available original documents for an entry year.',
     programInput,
-    async (input) => {
-      const result = await findPrograms(input);
+    async (input, signal) => {
+      const result = await findPrograms(input, signal);
       if ('majorChoices' in result) return result;
       return {
         ...result,
@@ -154,8 +160,13 @@ export function planTools(
   const downloadPlan = tool(
     '下载培养方案原件。Use program_plans filters, page and programId to read a PDF or DOCX. Set saveCopy only to let the user choose a local destination.',
     programInput.extend({ programId: text, saveCopy: z.boolean().default(false) }),
-    async (input) => {
-      const result = await findPrograms(input);
+    async (input, requestSignal) => {
+      const signal = requestSignal
+        ? AbortSignal.any([context.signal, requestSignal])
+        : context.signal;
+      signal.throwIfAborted();
+      const result = await findPrograms(input, signal);
+      signal.throwIfAborted();
       const row =
         'items' in result
           ? result.items.find(
@@ -167,7 +178,9 @@ export function planTools(
         CAMPUS_ORIGIN + '/xtgl/file_cxDownFile.html?gnmkdm=N153540',
         teachingPost({ fjm: row.fjm, fjsclj: row.fjsclj }, programsUrl),
         'base64',
+        signal,
       );
+      signal.throwIfAborted();
       const bytes = Buffer.from(encoded, 'base64');
       const type = await fileTypeFromBuffer(bytes);
       if (!type || !['pdf', 'docx'].includes(type.ext))
@@ -180,14 +193,28 @@ export function planTools(
           .trim() || '培养方案';
       const name = `${base}.${type.ext}`;
       if (input.saveCopy) {
-        const file = await saveFile(context, name, bytes);
+        const file = await saveFile(context, name, bytes, signal);
         return { name, saved: Boolean(file), cancelled: !file };
       }
+      signal.throwIfAborted();
       const root = await context.storage.directory();
+      signal.throwIfAborted();
       const relative = `plans/${randomUUID()}.${type.ext}`;
-      await mkdir(join(root, 'plans'), { recursive: true });
-      await writeFile(join(root, relative), bytes, { flag: 'wx' });
-      return { name, ref: await context.resources.file({ path: relative, name }) };
+      const destination = join(root, relative);
+      let ref: Awaited<ReturnType<typeof context.resources.file>> | undefined;
+      try {
+        await mkdir(join(root, 'plans'), { recursive: true });
+        await writeFile(destination, bytes, { flag: 'wx', signal });
+        signal.throwIfAborted();
+        ref = await context.resources.file({ path: relative, name });
+        signal.throwIfAborted();
+        return { name, ref };
+      } catch (error) {
+        if (ref) await context.resources.release(ref).catch(() => {});
+        await rm(destination, { force: true, maxRetries: 3, retryDelay: 50 }).catch(() => {});
+        if (signal.aborted) throw signal.reason ?? error;
+        throw error;
+      }
     },
   );
 
@@ -212,12 +239,14 @@ export function planTools(
   const courseEquivalences = tool(
     'Look up course comparison rows by course name/code. Preserve the order and relation printed by SJTU.',
     z.strictObject({ course: text, page: teachingPage }),
-    ({ course, page }) =>
+    ({ course, page }, signal) =>
       queryTeachingPage(
         CAMPUS_ORIGIN + '/kcthgl/kcthxxwh_cxKcthjbxxIndex.html?doType=query&gnmkdm=N151505',
         { kch: course },
         equivalence,
         page,
+        undefined,
+        signal,
       ),
   );
 

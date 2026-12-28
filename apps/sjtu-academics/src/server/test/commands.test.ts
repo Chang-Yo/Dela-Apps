@@ -324,3 +324,69 @@ it('通过托管 MCP 查询成绩和课程对照，保留零分、关系方向�
     await Promise.all([client.close(), server.close()]);
   }
 });
+
+it('预取消的 signal 会阻止 download_plan 发起网络请求或保存对话框', async () => {
+  const controller = new AbortController();
+  controller.abort(new Error('request-cancelled'));
+  await expect(
+    commands.download_plan.execute(
+      { cohort: '2024', programId: 'p1', saveCopy: true },
+      controller.signal,
+    ),
+  ).rejects.toThrow('request-cancelled');
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it('study_progress 请求途中取消后不会发起第二次教学网请求', async () => {
+  const controller = new AbortController();
+  fetchMock
+    .mockImplementationOnce(async () => {
+      controller.abort(new Error('mid-flight-cancel'));
+      return new Response('<input id="xh_id" value="fixture">');
+    })
+    .mockResolvedValueOnce(grid());
+  await expect(commands.study_progress.execute({}, controller.signal)).rejects.toThrow(
+    'mid-flight-cancel',
+  );
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+it('download_plan 在 resources.file 期间取消会释放引用并清理临时文件', async () => {
+  const { readdir } = await import('node:fs/promises');
+  const controller = new AbortController();
+  const released: unknown[] = [];
+  const localCall = vi.fn(async (method: string, input?: unknown) => {
+    if (method === 'resources.file') {
+      controller.abort(new Error('resource-cancel'));
+      return { type: 'app-file', id: 'plan-ref', name: 'plan.pdf' };
+    }
+    if (method === 'resources.release') {
+      released.push(input);
+      return;
+    }
+    return call(method, input);
+  });
+  const localCommands = createCommands(
+    serverContext(
+      { ...manifest, capabilities: ['library', 'notifications'] },
+      localCall as Call,
+      new AbortController().signal,
+      () => {},
+      () => () => {},
+    ),
+  );
+  const pdf = Buffer.from('%PDF-1.7\nfixture');
+  fetchMock
+    .mockResolvedValueOnce(
+      grid({ jxzxjhxx_id: 'p1', njdm: '2024', zymc: '计算机', fjm: 'plan.pdf', fjsclj: 'path' }),
+    )
+    .mockResolvedValueOnce(new Response(pdf));
+  await expect(
+    localCommands.download_plan.execute(
+      { cohort: '2024', programId: 'p1', saveCopy: false },
+      controller.signal,
+    ),
+  ).rejects.toThrow('resource-cancel');
+  expect(released).toEqual([{ type: 'app-file', id: 'plan-ref', name: 'plan.pdf' }]);
+  expect(await readdir(join(root, 'plans'))).toEqual([]);
+});

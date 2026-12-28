@@ -261,3 +261,68 @@ it('校园登录应用移除后可打开连接页，不再展示之前的个人�
   expect(await api.state(semester)).toMatchObject({ lessons: [], lastSyncedAt: null });
   expect(await api.sync(semester)).toEqual({ ok: false, error: '请安装校园登录' });
 });
+
+it('预取消的导出信号会在打开保存对话框前中止', async () => {
+  const { api, context, post } = fixture();
+  post.mockReturnValueOnce(response);
+  await api.sync(semester);
+  const saveFile = vi.spyOn(context.dialogs, 'saveFile');
+  const controller = new AbortController();
+  controller.abort(new Error('export-cancelled'));
+  await expect(api.exportCalendar(semester, controller.signal)).rejects.toThrow('export-cancelled');
+  expect(saveFile).not.toHaveBeenCalled();
+});
+
+it('query_schedule 在读取账号/缓存期间取消时会中止而非返回成功结果', async () => {
+  const { api, context, post } = fixture();
+  post.mockReturnValueOnce(response);
+  await api.sync(semester);
+  const controller = new AbortController();
+  const originalCall = context.connections.call;
+  context.connections.call = vi.fn(async (name: string, input: unknown) => {
+    if (input === 'account') controller.abort(new Error('query-cancelled'));
+    return originalCall(name, input);
+  }) as typeof context.connections.call;
+  await expect(
+    querySchedule(
+      api,
+      { semester, startDate: '2026-09-14', endDate: '2026-09-20' },
+      controller.signal,
+    ),
+  ).rejects.toThrow('query-cancelled');
+});
+
+it('研究生在线课表在第一条请求期间取消不会发起第二条课程任务请求', async () => {
+  const { fetchGraduateTimetable } = await import('../graduate');
+  const { context, post } = fixture();
+  const controller = new AbortController();
+  post.mockImplementationOnce(() => {
+    controller.abort(new Error('grad-cancelled'));
+    return { code: '0', datas: { xspkjgcx: { rows: [{ BJDM: '1' }] } } };
+  });
+  await expect(fetchGraduateTimetable(context, semester, false, controller.signal)).rejects.toThrow(
+    'grad-cancelled',
+  );
+  expect(post).toHaveBeenCalledTimes(1);
+});
+
+it('export_schedule 在权限查询期间取消不会继续查询账号或读取缓存', async () => {
+  const { api, context, post } = fixture();
+  post.mockReturnValueOnce(response);
+  await api.sync(semester);
+  const queryPerm = vi.spyOn(context.permissions, 'query');
+  const connCall = vi.spyOn(context.connections, 'call');
+  const storageGet = vi.spyOn(context.storage, 'get');
+  const saveFile = vi.spyOn(context.dialogs, 'saveFile');
+  const controller = new AbortController();
+  queryPerm.mockImplementationOnce(async () => {
+    controller.abort(new Error('export-perm-cancelled'));
+    return true;
+  });
+  await expect(api.exportCalendar(semester, controller.signal)).rejects.toThrow(
+    'export-perm-cancelled',
+  );
+  expect(connCall).not.toHaveBeenCalled();
+  expect(storageGet).not.toHaveBeenCalled();
+  expect(saveFile).not.toHaveBeenCalled();
+});

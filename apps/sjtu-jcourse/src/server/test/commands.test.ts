@@ -364,3 +364,41 @@ it('托管 MCP 注册 26 个操作，工具查询教务网时不弹交互登录�
     await Promise.all([client.close(), server.close()]);
   }
 });
+
+it('预取消的 signal 会阻止 jcourse 变更确认和网络请求', async () => {
+  const controller = new AbortController();
+  controller.abort(new Error('request-cancelled'));
+  await expect(
+    jcourseCommands.delete_review.execute({ confirmed: true, review_id: 1 }, controller.signal),
+  ).rejects.toThrow('request-cancelled');
+  expect(confirm).not.toHaveBeenCalled();
+  expect(request).not.toHaveBeenCalled();
+});
+
+it('读取响应体时取消会保留原始取消原因', async () => {
+  const controller = new AbortController();
+  const reason = new Error('body-cancelled');
+  request.mockResolvedValueOnce({
+    ok: true,
+    status: 200,
+    json: async () => {
+      controller.abort(reason);
+      throw reason;
+    },
+  } as unknown as Response);
+  await expect(jcourseCommands.me.execute({}, controller.signal)).rejects.toBe(reason);
+});
+
+it('syllabus 首次请求期间取消不会继续请求章节或教材', async () => {
+  const controller = new AbortController();
+  request.mockImplementationOnce(async () => {
+    controller.abort(new Error('syllabus-cancelled'));
+    return new Response(
+      '<input id="kch_id" value="1"><input id="xnm" value="2026"><input id="xqm" value="3"><input id="kcmc_cx" value="课">',
+    );
+  });
+  await expect(
+    jcourseCommands.syllabus.execute({ syllabusId: 's1' }, controller.signal),
+  ).rejects.toThrow('syllabus-cancelled');
+  expect(request).toHaveBeenCalledTimes(1);
+});

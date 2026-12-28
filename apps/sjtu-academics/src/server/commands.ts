@@ -44,14 +44,16 @@ export function commands(context: AppContext) {
   const studyProgress = tool(
     'Read SJTU degree requirements and earned credits. Pass a returned module number to list its courses.',
     z.strictObject({ module: z.number().int().positive().optional() }),
-    async ({ module }) => {
-      const page = load(await requestTeachingScript(progressUrl));
+    async ({ module }, signal) => {
+      const page = load(await requestTeachingScript(progressUrl, undefined, 'utf8', signal));
       const student = page('input#xh_id').attr('value');
       if (!student) throw new Error('无法读取本人修业信息，请检查校园登录及修业查询权限');
       const body = { xh_id: student };
       const text = await requestTeachingScript(
         progressUrl + '&doType=query',
         teachingPost(body, progressUrl),
+        'utf8',
+        signal,
       );
       const { items } = readTeachingJson(text, z.object({ items: z.array(requirement) }));
       const modules = items.map((row, i) => ({
@@ -66,6 +68,8 @@ export function commands(context: AppContext) {
       const details = await requestTeachingScript(
         CAMPUS_ORIGIN + '/xjyj/xsxyqk_ckDynamicGridData.html?doType=query&gnmkdm=N551225',
         teachingPost({ ...body, xfyqjd_id: selected.xfyqjd_id }, progressUrl),
+        'utf8',
+        signal,
       );
       const courses = readTeachingJson(details, z.object({ items: z.array(course) }));
       return {

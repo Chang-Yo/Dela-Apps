@@ -134,23 +134,34 @@ type Stored = { account: string; snapshot: Snapshot; manualStart?: string };
 // 每个学期只保留一份完整结果。验证校园会话后才能读取，失败和空响应均不替换原课表。
 export function timetable(context: AppContext) {
   const connection = 'sjtu.campus/teaching.read';
-  const account = async () => {
+  const account = async (requestSignal?: AbortSignal) => {
+    const signal = requestSignal
+      ? AbortSignal.any([context.signal, requestSignal])
+      : context.signal;
+    signal.throwIfAborted();
     if (!(await context.permissions.query('connections:' + connection))) return null;
+    signal.throwIfAborted();
     try {
-      return await context.connections.call<string | null>(connection, 'account');
-    } catch {
-      context.signal.throwIfAborted();
+      const value = await context.connections.call<string | null>(connection, 'account');
+      signal.throwIfAborted();
+      return value;
+    } catch (error) {
+      if (signal.aborted) throw signal.reason ?? error;
       // 校园登录应用未启用时仍能打开课表的连接页。此时绝不返回之前缓存的课程。
       return null;
     }
   };
-  async function stored(semester: string, key: string | null) {
+  async function stored(semester: string, key: string | null, requestSignal?: AbortSignal) {
+    requestSignal?.throwIfAborted();
     if (!key) return null;
     const row = await context.storage.get<Stored>('term.' + semester);
+    requestSignal?.throwIfAborted();
     return row?.account === key && row.snapshot?.semester === semester ? row : null;
   }
-  async function state(semester: string): Promise<Snapshot> {
-    const row = await stored(semester, await account());
+  async function state(semester: string, requestSignal?: AbortSignal): Promise<Snapshot> {
+    requestSignal?.throwIfAborted();
+    const row = await stored(semester, await account(requestSignal), requestSignal);
+    requestSignal?.throwIfAborted();
     return (
       row?.snapshot ?? {
         semester,
@@ -225,7 +236,8 @@ export function timetable(context: AppContext) {
     sync,
     account,
     setSemesterStart,
-    exportCalendar: async (semester: string) => exportCalendar(context, await state(semester)),
+    exportCalendar: async (semester: string, signal?: AbortSignal) =>
+      exportCalendar(context, await state(semester, signal), signal),
   };
 }
 export type Timetable = ReturnType<typeof timetable>;
