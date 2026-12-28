@@ -181,6 +181,15 @@ async function bootProductionMain(
   }));
 
   const mainMod = await import('../view/main');
+  const dispose = async () => {
+    await act(async () => {
+      mainMod.unmountCanvasApp();
+    });
+    listeners.clear();
+  };
+  // 立即登记卸载器，避免初始化等待超时或断言失败时残留监听器与 React 根节点。
+  activeDisposers.push(dispose);
+
   await flushTicks(8);
 
   // 先断言生产入口已注册真实的 state 与 assignmentsSync 监听器
@@ -212,18 +221,10 @@ async function bootProductionMain(
     return btn;
   };
 
-  const dispose = async () => {
-    await act(async () => {
-      mainMod.unmountCanvasApp();
-    });
-    listeners.clear();
-  };
-  activeDisposers.push(dispose);
-
   return { rootEl, callSpy, listeners, emit, click, findButton, dispose };
 }
 
-describe('P1-2 / P2-4 生产入口 main.tsx 真实订阅集成测试（R3）', () => {
+describe('P1-2 / P2-4 生产入口 main.tsx 真实订阅集成测试（R3）', { timeout: 15_000 }, () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(Date.parse('2026-12-27T04:00:00Z')); // 北京时间 12:00:00

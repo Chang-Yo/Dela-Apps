@@ -275,16 +275,20 @@ export function coursesStore(
     | ((
         courseId: number,
         fallbackMeta?: Partial<ActiveCourseRosterEntry>,
+        callSignal?: AbortSignal,
       ) => Promise<StoredAssignmentTask[]>)
     | null = null;
-  let sharedRosterLoader: (() => Promise<ActiveCourseRosterEntry[]>) | null = null;
+  let sharedRosterLoader:
+    | ((callSignal?: AbortSignal) => Promise<ActiveCourseRosterEntry[]>)
+    | null = null;
 
   function setSharedRefreshers(handlers: {
     refreshCourseAssignments: (
       courseId: number,
       fallbackMeta?: Partial<ActiveCourseRosterEntry>,
+      callSignal?: AbortSignal,
     ) => Promise<StoredAssignmentTask[]>;
-    loadActiveRoster: () => Promise<ActiveCourseRosterEntry[]>;
+    loadActiveRoster: (callSignal?: AbortSignal) => Promise<ActiveCourseRosterEntry[]>;
   }) {
     sharedAssignmentRefresh = handlers.refreshCourseAssignments;
     sharedRosterLoader = handlers.loadActiveRoster;
@@ -1320,16 +1324,24 @@ export function coursesStore(
    * 仅从远端抓取并校验活动课程名单（附带学期信息）。
    * 全部成功后替换 canvas-assignments-meta:v1 的最近有效名单；失败或损坏时保留旧名单并记录错误。
    */
-  async function fetchActiveCourseRoster(): Promise<ActiveCourseRosterEntry[]> {
+  async function fetchActiveCourseRoster(
+    callSignal?: AbortSignal,
+  ): Promise<ActiveCourseRosterEntry[]> {
+    const effective = callSignal ? AbortSignal.any([signal, callSignal]) : signal;
+    effective.throwIfAborted();
     const attemptedAt = new Date(now()).toISOString();
     try {
-      const courses = await list('courses?enrollment_state=active&include[]=term&per_page=50');
+      const courses = await list(
+        'courses?enrollment_state=active&include[]=term&per_page=50',
+        effective,
+      );
+      effective.throwIfAborted();
       const normalized = parseActiveCourseRosterRows(courses);
-      signal.throwIfAborted();
+      effective.throwIfAborted();
       saveActiveRoster(normalized, attemptedAt);
       return normalized;
     } catch (error) {
-      if (signal.aborted) signal.throwIfAborted();
+      if (effective.aborted) effective.throwIfAborted();
       const message = error instanceof Error ? error.message : '获取活动课程名单失败';
       recordRosterError(message, attemptedAt);
       throw error;
@@ -1337,10 +1349,14 @@ export function coursesStore(
   }
 
   /** 查询当前未归档的活动课程名单（兼容 notices.ts 与 session.groups() 所需的 id/name 字段）。 */
-  async function listTodoCanvasCourses(): Promise<ActiveCourseRosterEntry[]> {
+  async function listTodoCanvasCourses(
+    callSignal?: AbortSignal,
+  ): Promise<ActiveCourseRosterEntry[]> {
+    callSignal?.throwIfAborted();
     const courses = sharedRosterLoader
-      ? await sharedRosterLoader()
-      : await fetchActiveCourseRoster();
+      ? await sharedRosterLoader(callSignal)
+      : await fetchActiveCourseRoster(callSignal);
+    callSignal?.throwIfAborted();
     const archived = new Set(
       getCanvasState()
         .courses.filter((c) => c.archived)

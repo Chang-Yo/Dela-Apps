@@ -22,8 +22,9 @@ export function canvasNextPage(header: string | null): string | null {
 }
 
 export function canvasClient(token: string, signal: AbortSignal) {
-  async function request(path: string): Promise<Response> {
-    signal.throwIfAborted();
+  async function request(path: string, callSignal?: AbortSignal): Promise<Response> {
+    const effective = callSignal ? AbortSignal.any([signal, callSignal]) : signal;
+    effective.throwIfAborted();
     const url = new URL(path, apiRoot);
     if (
       url.origin !== origin ||
@@ -35,12 +36,12 @@ export function canvasClient(token: string, signal: AbortSignal) {
       response = await fetch(url, {
         headers: { Authorization: `Bearer ${token}` },
         redirect: 'error',
-        signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
+        signal: AbortSignal.any([effective, AbortSignal.timeout(30_000)]),
       });
     } catch {
       // 会话销毁或外部取消时必须原样重抛中止信号，禁止吞掉后伪装为普通网络失败导致上层继续写库。
-      if (signal.aborted) {
-        signal.throwIfAborted();
+      if (effective.aborted) {
+        effective.throwIfAborted();
       }
       throw new Error('无法连接 Canvas，请检查网络后重试');
     }
@@ -51,15 +52,26 @@ export function canvasClient(token: string, signal: AbortSignal) {
     return response;
   }
 
-  async function list(path: string): Promise<Row[]> {
+  async function list(path: string, callSignal?: AbortSignal): Promise<Row[]> {
+    const effective = callSignal ? AbortSignal.any([signal, callSignal]) : signal;
     let next: string | null = new URL(path, apiRoot).href;
     const visited = new Set<string>();
     const result: Row[] = [];
     while (next) {
+      effective.throwIfAborted();
       if (visited.has(next)) throw new Error('Canvas 返回了重复分页');
       visited.add(next);
-      const response = await request(next);
-      result.push(...z.array(rowSchema).parse(await response.json()));
+      const response = await request(next, callSignal);
+      effective.throwIfAborted();
+      let payload: unknown;
+      try {
+        payload = await response.json();
+      } catch (error) {
+        if (effective.aborted) effective.throwIfAborted();
+        throw error;
+      }
+      effective.throwIfAborted();
+      result.push(...z.array(rowSchema).parse(payload));
       next = canvasNextPage(response.headers.get('link'));
     }
     return result;

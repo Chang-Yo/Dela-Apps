@@ -44,17 +44,137 @@ async function open(context: AppContext, credentials: z.infer<typeof credential>
     // - activeRosterInFlight：合并并发的活动课程名单请求；
     // - assignmentRefreshInFlight：按课程 ID 合并「完整分页 -> 校验 -> 原子提交」整条链路；
     // - batchRefreshInFlight：合并并发的全量 refreshAssignments 批次。
-    let activeRosterInFlight: Promise<ActiveCourseRosterEntry[]> | null = null;
-    const assignmentRefreshInFlight = new Map<number, Promise<StoredAssignmentTask[]>>();
-    let batchRefreshInFlight: Promise<AssignmentRefreshResult> | null = null;
+    interface SharedOp<T> {
+      promise: Promise<T>;
+      controller: AbortController;
+      activeCallers: number;
+      aborted: boolean;
+    }
 
-    function loadActiveRoster(): Promise<ActiveCourseRosterEntry[]> {
-      if (activeRosterInFlight) return activeRosterInFlight;
-      const work = courses.fetchActiveCourseRoster().finally(() => {
-        activeRosterInFlight = null;
+    let activeRosterInFlight: SharedOp<ActiveCourseRosterEntry[]> | null = null;
+    const assignmentRefreshInFlight = new Map<number, SharedOp<StoredAssignmentTask[]>>();
+    let batchRefreshInFlight: SharedOp<AssignmentRefreshResult> | null = null;
+
+    function joinSharedOp<T>(
+      getSlot: () => SharedOp<T> | null,
+      setSlot: (next: SharedOp<T> | null) => void,
+      start: (opSignal: AbortSignal) => Promise<T>,
+      callerSignal?: AbortSignal,
+    ): Promise<T> {
+      callerSignal?.throwIfAborted();
+      signal.throwIfAborted();
+
+      const existing = getSlot();
+      const isNew = !existing || existing.aborted || existing.controller.signal.aborted;
+      let activeEntry: SharedOp<T>;
+      let opSignal: AbortSignal | null = null;
+      let resolveInit: ((value: T | PromiseLike<T>) => void) | null = null;
+      if (isNew) {
+        const controller = new AbortController();
+        opSignal = AbortSignal.any([signal, controller.signal]);
+        const promise = new Promise<T>((resolve) => {
+          resolveInit = resolve;
+        });
+        void promise.catch(() => {});
+        activeEntry = {
+          promise,
+          controller,
+          activeCallers: 0,
+          aborted: false,
+        };
+        setSlot(activeEntry);
+      } else {
+        activeEntry = existing;
+      }
+
+      activeEntry.activeCallers += 1;
+      let released = false;
+      const release = (aborted: boolean, reason?: unknown) => {
+        if (released) return;
+        released = true;
+        activeEntry.activeCallers = Math.max(0, activeEntry.activeCallers - 1);
+        if (aborted && activeEntry.activeCallers === 0 && !activeEntry.aborted) {
+          activeEntry.aborted = true;
+          if (getSlot() === activeEntry) setSlot(null);
+          activeEntry.controller.abort(reason);
+        }
+      };
+
+      const startWorkIfNew = () => {
+        if (!isNew || !resolveInit || !opSignal) return;
+        let rawWork: Promise<T>;
+        try {
+          rawWork = Promise.resolve(start(opSignal));
+        } catch (error) {
+          rawWork = Promise.reject(error);
+        }
+        const wrapped = rawWork.finally(() => {
+          if (getSlot() === activeEntry) setSlot(null);
+        });
+        void wrapped.catch(() => {});
+        resolveInit(wrapped);
+      };
+
+      if (!callerSignal) {
+        startWorkIfNew();
+        return activeEntry.promise.finally(() => release(false));
+      }
+
+      return new Promise<T>((resolve, reject) => {
+        let settled = false;
+        const onAbort = () => {
+          if (settled) return;
+          settled = true;
+          release(true, callerSignal.reason);
+          reject(callerSignal.reason);
+        };
+        // 先注册监听与引用计数，再启动底层任务，彻底消除同步取消竞态
+        callerSignal.addEventListener('abort', onAbort, { once: true });
+        startWorkIfNew();
+        if (callerSignal.aborted && !settled) {
+          onAbort();
+          return;
+        }
+        activeEntry.promise.then(
+          (value) => {
+            callerSignal.removeEventListener('abort', onAbort);
+            if (settled) return;
+            if (callerSignal.aborted) {
+              settled = true;
+              release(true, callerSignal.reason);
+              reject(callerSignal.reason);
+              return;
+            }
+            settled = true;
+            release(false);
+            resolve(value);
+          },
+          (error) => {
+            callerSignal.removeEventListener('abort', onAbort);
+            if (settled) return;
+            if (callerSignal.aborted) {
+              settled = true;
+              release(true, callerSignal.reason);
+              reject(callerSignal.reason);
+              return;
+            }
+            settled = true;
+            release(false);
+            reject(error);
+          },
+        );
       });
-      activeRosterInFlight = work;
-      return work;
+    }
+
+    function loadActiveRoster(callerSignal?: AbortSignal): Promise<ActiveCourseRosterEntry[]> {
+      return joinSharedOp(
+        () => activeRosterInFlight,
+        (next) => {
+          activeRosterInFlight = next;
+        },
+        (opSignal) => courses.fetchActiveCourseRoster(opSignal),
+        callerSignal,
+      );
     }
 
     /**
@@ -65,52 +185,57 @@ async function open(context: AppContext, credentials: z.infer<typeof credential>
     function refreshCourseAssignments(
       courseId: number,
       fallbackMeta?: Partial<ActiveCourseRosterEntry>,
+      callerSignal?: AbortSignal,
     ): Promise<StoredAssignmentTask[]> {
-      const existing = assignmentRefreshInFlight.get(courseId);
-      if (existing) return existing;
-
-      const work = (async () => {
-        const attemptedAt = new Date().toISOString();
-        try {
-          signal.throwIfAborted();
-          const storedMeta = courses.getCourseRosterMeta(courseId);
-          const courseMeta: ActiveCourseRosterEntry = {
-            id: courseId,
-            name: fallbackMeta?.name || storedMeta?.name || `课程 ${courseId}`,
-            code: fallbackMeta?.code ?? storedMeta?.code ?? '',
-            termId: fallbackMeta?.termId ?? storedMeta?.termId ?? null,
-            termName: fallbackMeta?.termName || storedMeta?.termName || '未标注学期',
-            termStartAt: fallbackMeta?.termStartAt ?? storedMeta?.termStartAt ?? null,
-            termEndAt: fallbackMeta?.termEndAt ?? storedMeta?.termEndAt ?? null,
-          };
-          const rows = await client.list(
-            `courses/${courseId}/assignments?include[]=submission&per_page=50`,
-          );
-          signal.throwIfAborted();
-          return courses.commitCourseAssignments(courseMeta, rows, attemptedAt);
-        } catch (error) {
-          if (signal.aborted) signal.throwIfAborted();
-          const reason = error instanceof Error ? error.message : '同步失败';
-          courses.recordCourseAssignmentError(courseId, reason, attemptedAt);
-          throw error;
-        }
-      })().finally(() => {
-        assignmentRefreshInFlight.delete(courseId);
-      });
-
-      assignmentRefreshInFlight.set(courseId, work);
-      return work;
+      return joinSharedOp(
+        () => assignmentRefreshInFlight.get(courseId) ?? null,
+        (next) => {
+          if (next) assignmentRefreshInFlight.set(courseId, next);
+          else assignmentRefreshInFlight.delete(courseId);
+        },
+        async (opSignal) => {
+          const attemptedAt = new Date().toISOString();
+          try {
+            opSignal.throwIfAborted();
+            const storedMeta = courses.getCourseRosterMeta(courseId);
+            const courseMeta: ActiveCourseRosterEntry = {
+              id: courseId,
+              name: fallbackMeta?.name || storedMeta?.name || `课程 ${courseId}`,
+              code: fallbackMeta?.code ?? storedMeta?.code ?? '',
+              termId: fallbackMeta?.termId ?? storedMeta?.termId ?? null,
+              termName: fallbackMeta?.termName || storedMeta?.termName || '未标注学期',
+              termStartAt: fallbackMeta?.termStartAt ?? storedMeta?.termStartAt ?? null,
+              termEndAt: fallbackMeta?.termEndAt ?? storedMeta?.termEndAt ?? null,
+            };
+            const rows = await client.list(
+              `courses/${courseId}/assignments?include[]=submission&per_page=50`,
+              opSignal,
+            );
+            opSignal.throwIfAborted();
+            return courses.commitCourseAssignments(courseMeta, rows, attemptedAt);
+          } catch (error) {
+            if (opSignal.aborted) opSignal.throwIfAborted();
+            const reason = error instanceof Error ? error.message : '同步失败';
+            courses.recordCourseAssignmentError(courseId, reason, attemptedAt);
+            throw error;
+          }
+        },
+        callerSignal,
+      );
     }
 
     function runBatchRefresh(
-      run: () => Promise<AssignmentRefreshResult>,
+      run: (batchSignal: AbortSignal) => Promise<AssignmentRefreshResult>,
+      callerSignal?: AbortSignal,
     ): Promise<AssignmentRefreshResult> {
-      if (batchRefreshInFlight) return batchRefreshInFlight;
-      const work = run().finally(() => {
-        batchRefreshInFlight = null;
-      });
-      batchRefreshInFlight = work;
-      return work;
+      return joinSharedOp(
+        () => batchRefreshInFlight,
+        (next) => {
+          batchRefreshInFlight = next;
+        },
+        run,
+        callerSignal,
+      );
     }
 
     courses.setSharedRefreshers({ refreshCourseAssignments, loadActiveRoster });

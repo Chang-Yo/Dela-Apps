@@ -1,7 +1,17 @@
 import type { AppLibraryEntry } from '@dela-agent/sdk';
 import { createHash, randomUUID } from 'node:crypto';
-import { constants, createWriteStream, lstatSync, readdirSync } from 'node:fs';
-import { copyFile, link, lstat, mkdir, rm, stat, writeFile } from 'node:fs/promises';
+import { constants, createReadStream, createWriteStream, lstatSync, readdirSync } from 'node:fs';
+import {
+  copyFile,
+  link,
+  lstat,
+  mkdir,
+  open,
+  rm,
+  stat,
+  writeFile,
+  type FileHandle,
+} from 'node:fs/promises';
 import { basename, dirname, extname, join, relative } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { load } from 'cheerio/slim';
@@ -438,20 +448,209 @@ async function exportDirectory(target: string, folders: string[]) {
   return parent;
 }
 
-async function copyNew(source: string, parent: string, title: string) {
+export interface FileIdentity {
+  dev: bigint;
+  ino: bigint;
+}
+
+function matchesIdentity(
+  entry: { isSymbolicLink(): boolean; dev: bigint; ino: bigint },
+  expected: FileIdentity,
+): boolean {
+  return !entry.isSymbolicLink() && entry.dev === expected.dev && entry.ino === expected.ino;
+}
+
+async function removeOwnedFile(filePath: string, identity: FileIdentity | null): Promise<void> {
+  if (!identity) return;
+  try {
+    const current = await lstat(filePath, { bigint: true });
+    if (!matchesIdentity(current, identity)) {
+      return;
+    }
+    await rm(filePath, { force: true, maxRetries: 3, retryDelay: 50 });
+  } catch {
+    // Missing or concurrently moved files must not be forced or mask the primary error.
+  }
+}
+
+async function verifyPublishedTarget(targetPath: string, expected: FileIdentity): Promise<void> {
+  let finalStat: Awaited<ReturnType<typeof lstat>>;
+  try {
+    finalStat = await lstat(targetPath, { bigint: true });
+  } catch {
+    throw new Error('导出目标文件已变更或不存在');
+  }
+  if (!matchesIdentity(finalStat, expected)) {
+    throw new Error('导出目标文件已变更或不存在');
+  }
+}
+
+export async function publishExclusiveFile(
+  from: string,
+  to: string,
+  expected: FileIdentity,
+  callSignal: AbortSignal,
+  linkFile: typeof link = link,
+): Promise<{ identity: FileIdentity }> {
+  callSignal.throwIfAborted();
+  const pre = await lstat(from, { bigint: true });
+  if (!matchesIdentity(pre, expected)) {
+    throw new Error('导出临时文件已变更');
+  }
+  try {
+    await linkFile(from, to);
+  } catch (error) {
+    if (!['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS'].includes(String(code(error)))) {
+      throw error;
+    }
+    // P1-R4-01 & P1-R4-02: 硬链接不可用时先复核取消，再经由已验明身份的源文件句柄流式独占复制到新句柄，
+    // 并记录目标文件自身 (dev, ino) 身份，确保取消时可精确清理且绝不误删替换文件。
+    callSignal.throwIfAborted();
+    const srcHandle = await open(from, 'r');
+    let dstHandle: FileHandle | null = null;
+    let dstIdentity: FileIdentity | null = null;
+    let srcStream: ReturnType<FileHandle['createReadStream']> | null = null;
+    let dstStream: ReturnType<FileHandle['createWriteStream']> | null = null;
+    let closed = false;
+    const closePair = async () => {
+      if (closed) return;
+      closed = true;
+      if (srcStream && !srcStream.closed) {
+        const done = new Promise<void>((resolve) => {
+          srcStream!.once('close', () => resolve());
+        });
+        srcStream.destroy();
+        await done;
+      }
+      if (dstStream && !dstStream.closed) {
+        const done = new Promise<void>((resolve) => {
+          dstStream!.once('close', () => resolve());
+        });
+        dstStream.destroy();
+        await done;
+      }
+      await srcHandle.close().catch(() => {});
+      await dstHandle?.close().catch(() => {});
+    };
+    try {
+      const srcStat = await srcHandle.stat({ bigint: true });
+      if (srcStat.dev !== expected.dev || srcStat.ino !== expected.ino) {
+        throw new Error('导出临时文件已变更');
+      }
+      callSignal.throwIfAborted();
+      dstHandle = await open(to, 'wx');
+      const dstStat = await dstHandle.stat({ bigint: true });
+      dstIdentity = { dev: dstStat.dev, ino: dstStat.ino };
+      callSignal.throwIfAborted();
+      srcStream = srcHandle.createReadStream({ autoClose: true });
+      dstStream = dstHandle.createWriteStream({ autoClose: true });
+      await pipeline(srcStream, dstStream, { signal: callSignal });
+      await closePair();
+      if (callSignal.aborted) {
+        await removeOwnedFile(to, dstIdentity);
+        throw callSignal.reason;
+      }
+      await verifyPublishedTarget(to, dstIdentity);
+      return { identity: dstIdentity };
+    } catch (copyError) {
+      await closePair();
+      if (dstIdentity) {
+        await removeOwnedFile(to, dstIdentity);
+      }
+      if (callSignal.aborted) throw callSignal.reason ?? copyError;
+      throw copyError;
+    }
+  }
+  // P1-R4-02: 硬链接发布后立即核验目标与预期暂存文件身份一致，阻断检查与发布间隙的替换内容被静默交付。
+  const linked = await lstat(to, { bigint: true });
+  if (!matchesIdentity(linked, expected)) {
+    throw new Error('导出临时文件已变更');
+  }
+  return { identity: expected };
+}
+
+export async function copyNew(
+  source: string,
+  parent: string,
+  title: string,
+  callSignal: AbortSignal,
+  publishExclusive?: (
+    from: string,
+    to: string,
+    callSignal: AbortSignal,
+    expected: FileIdentity,
+  ) => Promise<{ identity: FileIdentity } | void>,
+) {
   const name = diskName(title);
   const extension = extname(name);
   const stem = basename(name, extension);
-  for (let i = 0; i < 10_000; i++) {
-    const path = join(parent, i ? `${stem} (${i})${extension}` : name);
-    try {
-      await copyFile(source, path, constants.COPYFILE_EXCL);
-      return path;
-    } catch (error) {
-      if (code(error) !== 'EEXIST') throw error;
+  callSignal.throwIfAborted();
+  const tempPath = join(parent, `.delion-export-${randomUUID()}.tmp`);
+  const tempHandle = await open(tempPath, 'wx');
+  let owned: FileIdentity | null = null;
+  let dest: ReturnType<FileHandle['createWriteStream']> | null = null;
+  let tempClosed = false;
+  const closeTemp = async () => {
+    if (tempClosed) return;
+    tempClosed = true;
+    if (dest && !dest.closed) {
+      const closed = new Promise<void>((resolve) => {
+        dest!.once('close', () => resolve());
+      });
+      dest.destroy();
+      await closed;
     }
+    await tempHandle.close().catch(() => {});
+  };
+  try {
+    const st = await tempHandle.stat({ bigint: true });
+    owned = { dev: st.dev, ino: st.ino };
+    callSignal.throwIfAborted();
+    dest = tempHandle.createWriteStream({ autoClose: true });
+    await pipeline(createReadStream(source), dest, { signal: callSignal });
+    await closeTemp();
+    callSignal.throwIfAborted();
+    for (let i = 0; i < 10_000; i++) {
+      callSignal.throwIfAborted();
+      const staged = await lstat(tempPath, { bigint: true });
+      if (!matchesIdentity(staged, owned)) {
+        throw new Error('导出临时文件已变更');
+      }
+      const path = join(parent, i ? `${stem} (${i})${extension}` : name);
+      let published: { identity: FileIdentity } | void;
+      try {
+        published = publishExclusive
+          ? await publishExclusive(tempPath, path, callSignal, owned)
+          : await publishExclusiveFile(tempPath, path, owned, callSignal);
+      } catch (error) {
+        if (code(error) === 'EEXIST') {
+          callSignal.throwIfAborted();
+          continue;
+        }
+        if (callSignal.aborted) throw callSignal.reason ?? error;
+        throw error;
+      }
+      const targetIdentity = published?.identity ?? owned;
+      if (callSignal.aborted) {
+        await removeOwnedFile(path, targetIdentity);
+        throw callSignal.reason;
+      }
+      // P1-R5-01: 覆盖硬链接、排他回退复制及自定义发布函数全部路径，返回前统一核验最终目标存在且身份一致。
+      await verifyPublishedTarget(path, targetIdentity);
+      if (callSignal.aborted) {
+        await removeOwnedFile(path, targetIdentity);
+        throw callSignal.reason;
+      }
+      return path;
+    }
+    throw new Error('目标目录中的同名文件过多');
+  } catch (error) {
+    if (callSignal.aborted) throw callSignal.reason ?? error;
+    throw error;
+  } finally {
+    await closeTemp();
+    await removeOwnedFile(tempPath, owned);
   }
-  throw new Error('目标目录中的同名文件过多');
 }
 
 /** Library 支持扁平目录。一项作业既有正文又有提交附件时，将正文放在同名子目录中。 */
@@ -561,6 +760,21 @@ export function courseFiles(
     return [...titles].map(([title, path]) => ({ title, path }));
   }
 
+  async function raceAbort<T>(work: Promise<T>, callSignal: AbortSignal): Promise<T> {
+    if (callSignal === signal) return work;
+    callSignal.throwIfAborted();
+    return new Promise<T>((resolvePromise, rejectPromise) => {
+      const onAbort = () => {
+        work.catch(() => {});
+        rejectPromise(callSignal.reason);
+      };
+      callSignal.addEventListener('abort', onAbort, { once: true });
+      work.then(resolvePromise, rejectPromise).finally(() => {
+        callSignal.removeEventListener('abort', onAbort);
+      });
+    });
+  }
+
   async function cache(path: string, write: (temp: string) => Promise<void>) {
     const directory = dirname(path);
     await mkdir(directory, { recursive: true });
@@ -612,7 +826,7 @@ export function courseFiles(
       digest(source.id + ':' + digest(text)),
       diskName(source.title + '.md'),
     );
-    return cache(path, (temp) => writeFile(temp, text, { flag: 'wx' }));
+    return cache(path, (temp) => writeFile(temp, text, { flag: 'wx', signal }));
   }
 
   async function read(source: StoredSource) {
@@ -620,15 +834,24 @@ export function courseFiles(
     return { path: relativePath(path), name: basename(path) };
   }
 
-  async function exportSource(id: string, target: string, name?: string) {
-    const path = await cached(courses.getSource(id));
+  async function exportSource(
+    id: string,
+    target: string,
+    name?: string,
+    callSignal: AbortSignal = signal,
+  ) {
+    callSignal.throwIfAborted();
+    // 共享缓存下载绑定会话 signal，避免单次导出取消连带中止并发读取；
+    // 调用方取消时仅立即脱离等待，不污染同路径的其他请求。
+    const path = await raceAbort(cached(courses.getSource(id)), callSignal);
     const ext = extname(path);
     const title = name?.trim() || basename(path);
-    signal.throwIfAborted();
+    callSignal.throwIfAborted();
     return copyNew(
       path,
       target,
       title.toLowerCase().endsWith(ext.toLowerCase()) ? title : title + ext,
+      callSignal,
     );
   }
 
