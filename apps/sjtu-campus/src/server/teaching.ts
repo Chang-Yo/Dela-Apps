@@ -99,6 +99,164 @@ export function teachingRequest(caller: string, isGraduate: boolean, value: unkn
   };
 }
 
+function isAuthRedirectUrl(value?: string): boolean {
+  if (!value) return false;
+  try {
+    const parsed = new URL(value);
+    const host = parsed.hostname.toLowerCase();
+    if (host === 'jaccount.sjtu.edu.cn' || host === 'sso.sjtu.edu.cn') return true;
+    return /\/jaccount(?:login)?(?:\/|$)/i.test(parsed.pathname);
+  } catch {
+    return true;
+  }
+}
+
+function headerValue(headers: Record<string, string> | undefined, name: string): string {
+  if (!headers) return '';
+  const target = name.toLowerCase();
+  for (const [key, value] of Object.entries(headers)) {
+    if (key.toLowerCase() === target) return value;
+  }
+  return '';
+}
+
+function isHtmlContentType(headers?: Record<string, string>): boolean {
+  const contentType = headerValue(headers, 'content-type').toLowerCase();
+  return contentType.includes('text/html') || contentType.includes('application/xhtml+xml');
+}
+
+const AUTH_TARGET_RE =
+  /(?:jaccount\.sjtu\.edu\.cn\/jaccount\/|sso\.sjtu\.edu\.cn\/|\/jaccount(?:login)?\b)/i;
+
+function isValidPdfBytes(bytes: Buffer): boolean {
+  if (bytes.length < 32) return false;
+  if (!/^%PDF-\d\.\d/.test(bytes.subarray(0, 8).toString('ascii'))) return false;
+  const tail = bytes.subarray(Math.max(0, bytes.length - 1024)).toString('latin1');
+  if (!tail.includes('%%EOF')) return false;
+  if (!tail.includes('startxref') && !bytes.includes('startxref')) return false;
+  return bytes.includes('obj') && bytes.includes('endobj');
+}
+
+function readZipEntryNames(bytes: Buffer): string[] | null {
+  if (bytes.length < 22) return null;
+  if (bytes[0] !== 0x50 || bytes[1] !== 0x4b || bytes[2] !== 0x03 || bytes[3] !== 0x04) return null;
+  const minOffset = Math.max(0, bytes.length - 65557);
+  let eocdOffset = -1;
+  for (let i = bytes.length - 22; i >= minOffset; i--) {
+    if (
+      bytes[i] === 0x50 &&
+      bytes[i + 1] === 0x4b &&
+      bytes[i + 2] === 0x05 &&
+      bytes[i + 3] === 0x06
+    ) {
+      const commentLen = bytes.readUInt16LE(i + 20);
+      if (i + 22 + commentLen === bytes.length) {
+        eocdOffset = i;
+        break;
+      }
+    }
+  }
+  if (eocdOffset < 0) return null;
+  const entryCount = bytes.readUInt16LE(eocdOffset + 10);
+  const cdSize = bytes.readUInt32LE(eocdOffset + 12);
+  const cdOffset = bytes.readUInt32LE(eocdOffset + 16);
+  if (entryCount === 0 || cdOffset + cdSize > eocdOffset) return null;
+  const names: string[] = [];
+  let pos = cdOffset;
+  const end = cdOffset + cdSize;
+  for (let n = 0; n < entryCount; n++) {
+    if (pos + 46 > end) return null;
+    if (
+      bytes[pos] !== 0x50 ||
+      bytes[pos + 1] !== 0x4b ||
+      bytes[pos + 2] !== 0x01 ||
+      bytes[pos + 3] !== 0x02
+    )
+      return null;
+    const nameLen = bytes.readUInt16LE(pos + 28);
+    const extraLen = bytes.readUInt16LE(pos + 30);
+    const commentLen = bytes.readUInt16LE(pos + 32);
+    if (pos + 46 + nameLen + extraLen + commentLen > end) return null;
+    names.push(bytes.subarray(pos + 46, pos + 46 + nameLen).toString('utf8'));
+    pos += 46 + nameLen + extraLen + commentLen;
+  }
+  return names;
+}
+
+function isValidDocxBytes(bytes: Buffer): boolean {
+  const names = readZipEntryNames(bytes);
+  if (!names) return false;
+  return (
+    names.includes('[Content_Types].xml') && names.some((name) => /^word\/.+\.xml$/i.test(name))
+  );
+}
+
+function isTrustedAttachmentBytes(bytes: Buffer): boolean {
+  return isValidPdfBytes(bytes) || isValidDocxBytes(bytes);
+}
+
+function isAuthLoginHtml(body: string): boolean {
+  if (/<title[^>]*>[^<]*(?:jaccount|统一身份认证)[^<]*<\/title>/i.test(body)) return true;
+
+  for (const match of body.matchAll(/<form\b[^>]*>/gi)) {
+    const action = match[0].match(/\baction\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'<>]+)/i)?.[0] ?? '';
+    if (action && AUTH_TARGET_RE.test(action)) return true;
+  }
+
+  for (const match of body.matchAll(/<meta\b[^>]*>/gi)) {
+    const tag = match[0];
+    const isRefresh = /\bhttp-equiv\s*=\s*(?:"\s*refresh\s*"|'\s*refresh\s*'|refresh\b)/i.test(tag);
+    const hasRefreshUrl =
+      /\bcontent\s*=\s*(?:"[^"]*url\s*=[^"]*"|'[^']*url\s*=[^']*'|[^\s>]*url\s*=[^\s>]*)/i.test(
+        tag,
+      );
+    if (isRefresh && hasRefreshUrl && AUTH_TARGET_RE.test(tag)) return true;
+  }
+
+  if (
+    /(?:(?:window|top|self|document)\.)?location(?:\.(?:href|replace|assign))?\s*(?:=\s*|\(\s*)["'][^"']*(?:jaccount\.sjtu\.edu\.cn\/jaccount\/|sso\.sjtu\.edu\.cn\/|\/jaccount(?:login)?\b)/i.test(
+      body,
+    )
+  )
+    return true;
+
+  if (
+    /<form\b/i.test(body) &&
+    /<input\b[^>]*\btype\s*=\s*(?:"password"|'password'|password\b)/i.test(body) &&
+    /(?:jaccount|统一身份认证|sso\.sjtu\.edu\.cn)/i.test(body)
+  )
+    return true;
+
+  return false;
+}
+
+export function isValidTeachingResponse(
+  caller: string,
+  encoding: 'utf8' | 'base64',
+  response: { status: number; body: string; url?: string; headers?: Record<string, string> },
+): boolean {
+  if (response.status !== 200) return false;
+  if (isAuthRedirectUrl(response.url)) return false;
+  const trimmed = response.body.trim();
+  if (!trimmed) return false;
+  if (encoding === 'base64') {
+    if (isHtmlContentType(response.headers)) return false;
+    if (!/^[A-Za-z0-9+/=\s]+$/.test(trimmed)) return false;
+    const bytes = Buffer.from(trimmed, 'base64');
+    return isTrustedAttachmentBytes(bytes);
+  }
+  if (caller === 'sjtu.timetable') {
+    if (isHtmlContentType(response.headers)) return false;
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed);
+    } catch {
+      return false;
+    }
+  }
+  return !isAuthLoginHtml(response.body);
+}
+
 function currentSemester(now = new Date()): string {
   const year = now.getFullYear();
   const month = now.getMonth() + 1;
@@ -140,65 +298,97 @@ export function teachingSite(
       z.object({ kbList: z.array(z.unknown()) }).safeParse(JSON.parse(body)).success
     );
   }
-  let renewing: Promise<void> | undefined;
-  let checking: Promise<void> | undefined;
+  let interactiveLogin: Promise<void> | undefined;
+  let backgroundLogin: Promise<void> | undefined;
+  let interactiveGraduate: Promise<void> | undefined;
+  let backgroundGraduate: Promise<void> | undefined;
   async function login(hidden = false) {
-    renewing ??= open(
-      {
-        url: loginUrl,
-        title: '校园登录（jAccount）',
-        background: hidden,
-      },
-      verified,
-    )
-      .then(async (result) => {
-        if (!result) throw new Error('未完成校园登录');
-        await signedIn();
-      })
-      .finally(() => {
-        renewing = undefined;
-      });
-    return renewing;
+    const start = () =>
+      open(
+        {
+          url: loginUrl,
+          title: '校园登录（jAccount）',
+          background: hidden,
+        },
+        verified,
+      )
+        .then(async (result) => {
+          if (!result) throw new Error('未完成校园登录');
+          await signedIn();
+        })
+        .finally(() => {
+          if (hidden) backgroundLogin = undefined;
+          else interactiveLogin = undefined;
+        });
+    if (hidden) {
+      backgroundLogin ??= start();
+      return backgroundLogin;
+    }
+    interactiveLogin ??= start();
+    return interactiveLogin;
   }
-  async function read(caller: string, isGraduate: boolean, value: unknown) {
+  async function read(
+    caller: string,
+    isGraduate: boolean,
+    value: unknown,
+    skipInitialRequest = false,
+  ) {
     const { url, options, interactive } = teachingRequest(caller, isGraduate, value);
     const request = () => ctx.browser.request(url, options);
     const valid = (response: Awaited<ReturnType<typeof request>>) =>
-      response.status === 200 &&
-      (caller === 'sjtu.timetable'
-        ? response.body.trimStart().startsWith('{')
-        : !response.body.slice(0, 4000).includes('jaccount.sjtu.edu.cn/jaccount/jalogin'));
-    let response = await request();
-    if (
-      !valid(response) &&
-      ([401, 403, 901].includes(response.status) ||
-        (response.status >= 300 && response.status < 400) ||
-        response.status === 200)
-    ) {
+      isValidTeachingResponse(caller, options.encoding, response);
+    let response: Awaited<ReturnType<typeof request>> | undefined;
+    let needsLogin = skipInitialRequest;
+    let hasTrustedSessionBefore = false;
+    if (!skipInitialRequest) {
+      const hadCookiesBefore = await ctx.browser.hasCookies();
+      hasTrustedSessionBefore = hadCookiesBefore && Boolean(await ctx.storage.get('session'));
+      response = await request();
+      needsLogin =
+        !valid(response) &&
+        ([401, 403, 901].includes(response.status) ||
+          (response.status >= 300 && response.status < 400) ||
+          response.status === 200);
+    }
+    if (needsLogin) {
+      // 无论前后台，失效响应后均先核对 Cookie，触发统一过期撤销后再决定是否开窗。
+      const hasCookiesNow = skipInitialRequest ? true : await ctx.browser.hasCookies();
+      if (
+        !interactive &&
+        (!hasTrustedSessionBefore || !hasCookiesNow || !(await ctx.storage.get('session')))
+      )
+        throw new Error('请在「校园登录」应用中登录 jAccount');
       if (isGraduate) {
-        checking ??= open(
-          {
-            url: graduateUrl,
-            title: '登录研究生教学信息平台',
-            background: !interactive,
-          },
-          async () => valid(await request()),
-        )
-          .then((result) => {
-            if (!result) throw new Error('研究生教学信息平台登录已取消');
-          })
-          .finally(() => {
-            checking = undefined;
-          });
-        await checking;
+        const startGraduate = () =>
+          open(
+            {
+              url: graduateUrl,
+              title: '登录研究生教学信息平台',
+              background: !interactive,
+            },
+            async () => valid(await request()),
+          )
+            .then((result) => {
+              if (!result) throw new Error('研究生教学信息平台登录已取消');
+            })
+            .finally(() => {
+              if (interactive) interactiveGraduate = undefined;
+              else backgroundGraduate = undefined;
+            });
+        if (interactive) {
+          interactiveGraduate ??= startGraduate();
+          await interactiveGraduate;
+        } else {
+          backgroundGraduate ??= startGraduate();
+          await backgroundGraduate;
+        }
       } else {
-        if (!interactive && !(await ctx.browser.hasCookies()))
-          throw new Error('请在「校园登录」应用中登录 jAccount');
         await login(!interactive);
       }
       response = await request();
     }
-    if (!valid(response)) throw new Error('教学信息服务网暂时不可用，请检查校园登录或稍后重试');
+    if (!response || !valid(response))
+      throw new Error('教学信息服务网暂时不可用，请检查校园登录或稍后重试');
     await signedIn();
     return response;
   }

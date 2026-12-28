@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { teachingRequest } from '../teaching';
+import { isValidTeachingResponse, teachingRequest } from '../teaching';
 
 const teaching = 'https://i.sjtu.edu.cn';
 const graduate = 'https://yjs.sjtu.edu.cn';
@@ -146,4 +146,240 @@ it('培养方案只允许学业应用发起固定的附件请求，附件标识�
   ]) {
     expect(() => teachingRequest(academics, false, { ...input, ...override })).toThrow('附件');
   }
+});
+
+it('isValidTeachingResponse 严格识别状态码、认证重定向、课表 JSON、深层登录页和伪装附件', () => {
+  expect(
+    isValidTeachingResponse('sjtu.timetable', 'utf8', { status: 401, body: '{"kbList":[]}' }),
+  ).toBe(false);
+  expect(
+    isValidTeachingResponse('sjtu.timetable', 'utf8', {
+      status: 200,
+      body: '{"kbList":[]}',
+      url: 'https://jaccount.sjtu.edu.cn/jaccount/jalogin',
+    }),
+  ).toBe(false);
+  expect(
+    isValidTeachingResponse('sjtu.academics', 'utf8', {
+      status: 200,
+      body: '<div>ok</div>',
+      url: 'https://sso.sjtu.edu.cn/login',
+    }),
+  ).toBe(false);
+  expect(
+    isValidTeachingResponse('sjtu.academics', 'utf8', {
+      status: 200,
+      body: '<div>ok</div>',
+      url: 'https://i.sjtu.edu.cn/jaccountlogin',
+    }),
+  ).toBe(false);
+  expect(isValidTeachingResponse('sjtu.timetable', 'utf8', { status: 200, body: '{broken' })).toBe(
+    false,
+  );
+  expect(isValidTeachingResponse('sjtu.timetable', 'utf8', { status: 200, body: '[]' })).toBe(
+    false,
+  );
+  expect(isValidTeachingResponse('sjtu.timetable', 'utf8', { status: 200, body: 'null' })).toBe(
+    false,
+  );
+  expect(
+    isValidTeachingResponse('sjtu.timetable', 'utf8', { status: 200, body: '{"kbList":[]}' }),
+  ).toBe(true);
+
+  const padding = ' '.repeat(33000);
+  expect(
+    isValidTeachingResponse('sjtu.academics', 'utf8', {
+      status: 200,
+      body: `${padding}<form action="https://jaccount.sjtu.edu.cn/jaccount/jalogin"></form>`,
+    }),
+  ).toBe(false);
+  expect(
+    isValidTeachingResponse('sjtu.jcourse', 'utf8', {
+      status: 200,
+      body: '<html><head><title>jAccount</title></head><body>login</body></html>',
+    }),
+  ).toBe(false);
+  expect(
+    isValidTeachingResponse('sjtu.academics', 'utf8', {
+      status: 200,
+      body: '<html><form action="/jaccount/login"></form></html>',
+    }),
+  ).toBe(false);
+  expect(
+    isValidTeachingResponse('sjtu.academics', 'utf8', {
+      status: 200,
+      body: '<html><meta http-equiv="refresh" content="0;url=https://jaccount.sjtu.edu.cn/jaccount/jalogin"></html>',
+    }),
+  ).toBe(false);
+  expect(
+    isValidTeachingResponse('sjtu.academics', 'utf8', {
+      status: 200,
+      body: '<script>window.location.href = "https://sso.sjtu.edu.cn/login";</script>',
+    }),
+  ).toBe(false);
+  // R2-06: 覆盖常见认证跳转与未加引号属性写法。
+  expect(
+    isValidTeachingResponse('sjtu.academics', 'utf8', {
+      status: 200,
+      body: '<script>window.location.replace("https://jaccount.sjtu.edu.cn/jaccount/jalogin");</script>',
+    }),
+  ).toBe(false);
+  expect(
+    isValidTeachingResponse('sjtu.academics', 'utf8', {
+      status: 200,
+      body: '<script>location.assign("/jaccountlogin");</script>',
+    }),
+  ).toBe(false);
+  expect(
+    isValidTeachingResponse('sjtu.academics', 'utf8', {
+      status: 200,
+      body: '<html><meta content="0;url=https://jaccount.sjtu.edu.cn/jaccount/jalogin" http-equiv="refresh"></html>',
+    }),
+  ).toBe(false);
+  expect(
+    isValidTeachingResponse('sjtu.academics', 'utf8', {
+      status: 200,
+      body: '<html><form method=post action=/jaccount/login><input type=password></form></html>',
+    }),
+  ).toBe(false);
+  expect(isValidTeachingResponse('sjtu.academics', 'utf8', { status: 200, body: '   ' })).toBe(
+    false,
+  );
+  expect(
+    isValidTeachingResponse('sjtu.academics', 'utf8', {
+      status: 200,
+      body: '<html><body><p>培养方案列表</p></body></html>',
+    }),
+  ).toBe(true);
+  // R1-10: 正常课程页面包含认证帮助链接不得误判。
+  expect(
+    isValidTeachingResponse('sjtu.jcourse', 'utf8', {
+      status: 200,
+      body: '<html><body><h1>课程信息</h1><a href="https://jaccount.sjtu.edu.cn/jaccount/help">帮助</a><a href="https://sso.sjtu.edu.cn/help">说明</a></body></html>',
+    }),
+  ).toBe(true);
+
+  expect(isValidTeachingResponse('sjtu.academics', 'base64', { status: 200, body: '' })).toBe(
+    false,
+  );
+  expect(
+    isValidTeachingResponse('sjtu.academics', 'base64', {
+      status: 200,
+      body: Buffer.from('<!DOCTYPE html><html><title>统一身份认证</title></html>').toString(
+        'base64',
+      ),
+    }),
+  ).toBe(false);
+  expect(
+    isValidTeachingResponse('sjtu.academics', 'base64', {
+      status: 200,
+      headers: { 'Content-Type': 'text/html; charset=utf-8' },
+      body: Buffer.from('<!-- comment --><html><body>login</body></html>').toString('base64'),
+    }),
+  ).toBe(false);
+  // R2-05: 拒绝仅含文件头魔数的截断内容与普通 ZIP。
+  expect(
+    isValidTeachingResponse('sjtu.academics', 'base64', {
+      status: 200,
+      body: Buffer.from('%PDF-').toString('base64'),
+    }),
+  ).toBe(false);
+  expect(
+    isValidTeachingResponse('sjtu.academics', 'base64', {
+      status: 200,
+      body: Buffer.from([0x50, 0x4b, 0x03, 0x04]).toString('base64'),
+    }),
+  ).toBe(false);
+  expect(
+    isValidTeachingResponse('sjtu.academics', 'base64', {
+      status: 200,
+      body: Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]).toString('base64'),
+    }),
+  ).toBe(false);
+  expect(
+    isValidTeachingResponse('sjtu.academics', 'base64', {
+      status: 200,
+      body: Buffer.concat([
+        Buffer.from([0x50, 0x4b, 0x03, 0x04]),
+        Buffer.alloc(64, 0x41),
+        Buffer.from([0x50, 0x4b, 0x05, 0x06]),
+        Buffer.alloc(18, 0),
+      ]).toString('base64'),
+    }),
+  ).toBe(false);
+  expect(
+    isValidTeachingResponse('sjtu.academics', 'base64', {
+      status: 200,
+      body: Buffer.from(
+        '%PDF-1.7\n1 0 obj\n<<>>\nendobj\nxref\n0 1\ntrailer\n<<>>\nstartxref\n0\n%%EOF',
+      ).toString('base64'),
+    }),
+  ).toBe(true);
+  expect(
+    isValidTeachingResponse('sjtu.academics', 'base64', {
+      status: 200,
+      body: Buffer.from('%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n').toString('base64'),
+    }),
+  ).toBe(false);
+
+  const buildZip = (entries: Array<{ name: string; data: Buffer }>) => {
+    const localParts: Buffer[] = [];
+    const cdParts: Buffer[] = [];
+    let offset = 0;
+    for (const entry of entries) {
+      const nameBuf = Buffer.from(entry.name, 'utf8');
+      const localHeader = Buffer.alloc(30);
+      localHeader.writeUInt32LE(0x04034b50, 0);
+      localHeader.writeUInt16LE(20, 4);
+      localHeader.writeUInt32LE(entry.data.length, 18);
+      localHeader.writeUInt32LE(entry.data.length, 22);
+      localHeader.writeUInt16LE(nameBuf.length, 26);
+      localParts.push(localHeader, nameBuf, entry.data);
+
+      const cdHeader = Buffer.alloc(46);
+      cdHeader.writeUInt32LE(0x02014b50, 0);
+      cdHeader.writeUInt16LE(20, 4);
+      cdHeader.writeUInt16LE(20, 6);
+      cdHeader.writeUInt32LE(entry.data.length, 20);
+      cdHeader.writeUInt32LE(entry.data.length, 24);
+      cdHeader.writeUInt16LE(nameBuf.length, 28);
+      cdHeader.writeUInt32LE(offset, 42);
+      cdParts.push(cdHeader, nameBuf);
+      offset += localHeader.length + nameBuf.length + entry.data.length;
+    }
+    const cdBuf = Buffer.concat(cdParts);
+    const eocd = Buffer.alloc(22);
+    eocd.writeUInt32LE(0x06054b50, 0);
+    eocd.writeUInt16LE(entries.length, 8);
+    eocd.writeUInt16LE(entries.length, 10);
+    eocd.writeUInt32LE(cdBuf.length, 12);
+    eocd.writeUInt32LE(offset, 16);
+    return Buffer.concat([...localParts, cdBuf, eocd]);
+  };
+  const validDocx = buildZip([
+    { name: '[Content_Types].xml', data: Buffer.from('<Types/>') },
+    { name: 'word/document.xml', data: Buffer.from('<document/>') },
+  ]);
+  const outerZipWithNestedDocx = buildZip([{ name: 'nested.docx', data: validDocx }]);
+  expect(
+    isValidTeachingResponse('sjtu.academics', 'base64', {
+      status: 200,
+      body: validDocx.toString('base64'),
+    }),
+  ).toBe(true);
+  expect(
+    isValidTeachingResponse('sjtu.academics', 'base64', {
+      status: 200,
+      body: outerZipWithNestedDocx.toString('base64'),
+    }),
+  ).toBe(false);
+  expect(
+    isValidTeachingResponse('sjtu.academics', 'base64', {
+      status: 200,
+      headers: { 'Content-Type': 'text/html' },
+      body: Buffer.from(
+        '%PDF-1.7\n1 0 obj\n<<>>\nendobj\nxref\n0 1\ntrailer\n<<>>\nstartxref\n0\n%%EOF',
+      ).toString('base64'),
+    }),
+  ).toBe(false);
 });
