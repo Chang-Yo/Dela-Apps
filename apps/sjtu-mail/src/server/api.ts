@@ -245,13 +245,30 @@ export async function withAttachment<T>(
   messageId: unknown,
   part: unknown,
   receive: (name: string, data: AsyncIterable<Buffer>) => Promise<T>,
+  requestSignal?: AbortSignal,
 ): Promise<T> {
+  const signal = requestSignal
+    ? AbortSignal.any([mail.context.signal, requestSignal])
+    : mail.context.signal;
+  signal.throwIfAborted();
   const { row, attachment, part: attachmentPart } = mailAttachment(mail, messageId, part);
-  const client = connectImap(await mail.credentials());
+  const credentials = await mail.credentials();
+  signal.throwIfAborted();
+  const client = connectImap(credentials);
+  const onAbort = () => {
+    try {
+      client.close();
+    } catch {
+      // ignore close errors during cancellation
+    }
+  };
+  signal.addEventListener('abort', onAbort, { once: true });
   try {
     await client.connect();
+    signal.throwIfAborted();
     const lock = await client.getMailboxLock(row.folder_path);
     try {
+      signal.throwIfAborted();
       const check = () =>
         assertCurrent(mail, { id: row.folder_id, uid_validity: row.uid_validity }, client);
       check();
@@ -259,23 +276,33 @@ export async function withAttachment<T>(
         uid: true,
         maxBytes: MAX_FILE_BYTES + 1,
       });
+      signal.throwIfAborted();
       if (!content) throw new Error('附件无法下载');
       const stream = content;
       async function* verified() {
         let length = 0;
+        signal.throwIfAborted();
         for await (const chunk of stream) {
+          signal.throwIfAborted();
           const data = Buffer.from(chunk);
           length += data.length;
           if (length > MAX_FILE_BYTES) throw new Error('附件超过 70 MB');
           yield data;
         }
+        signal.throwIfAborted();
         check();
       }
-      return await receive(safeName(attachment.filename), verified());
+      const result = await receive(safeName(attachment.filename), verified());
+      signal.throwIfAborted();
+      return result;
     } finally {
       lock.release();
     }
+  } catch (error) {
+    if (signal.aborted) throw signal.reason ?? error;
+    throw error;
   } finally {
+    signal.removeEventListener('abort', onAbort);
     client.close();
   }
 }
