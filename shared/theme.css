@@ -59,6 +59,19 @@
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --animate-fade-in: none;
+    --animate-drawer-right: none;
+    --animate-sheet-up: none;
+  }
+  .animate-fade-in,
+  .animate-drawer-right,
+  .animate-sheet-up {
+    animation: none !important;
+  }
+}
+
 @layer base {
   html,
   body,
