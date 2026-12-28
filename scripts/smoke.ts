@@ -10,6 +10,7 @@ import { createInterface } from 'node:readline';
 import { AppHost, inspectPackage, type AppPackage, type InstalledApp } from '@dela-agent/app-host';
 import { channel } from '@dela-agent/sdk/channel';
 import type { Call } from '@dela-agent/sdk';
+import { validateSkillMarkdown } from './skill-policy.mjs';
 
 const publisher =
   process.env.DELA_SMOKE_PUBLISHER ??
@@ -40,11 +41,7 @@ function entries({ manifest, files }: AppPackage) {
   assert.equal(c.skills.length, managed ? 1 : 0, id + ' 技能数量不符');
   for (const skill of c.skills) {
     const content = files.get(skill + '/SKILL.md')!.toString('utf8');
-    const [, meta, body] = content.split(/^---\s*$/m);
-    assert.ok(
-      meta && /^name: +\S+/m.test(meta) && /^description: +\S+/m.test(meta) && body?.trim(),
-      id + ' 技能入口不完整',
-    );
+    validateSkillMarkdown(content, id);
   }
   assert.equal(c.views.length, id === 'sjtu.academics' ? 0 : 1, id + ' 页面数量不符');
   for (const { entry } of c.views) {
@@ -86,7 +83,9 @@ async function install(directory: string, host: AppHost) {
 // 无用户数据。仅模拟空白状态和未登录的只读连接，未列出的宿主操作一律失败。
 function emptyHost(app: InstalledApp, data: string) {
   let unexpected: string | undefined;
+  const calls: string[] = [];
   function handle(method: string, input: unknown) {
+    calls.push(method);
     switch (method) {
       case 'app.identity': {
         const { id, name, version } = app.manifest;
@@ -104,6 +103,16 @@ function emptyHost(app: InstalledApp, data: string) {
       case 'storage.directory':
         return data;
       case 'storage.get':
+        if (
+          app.id === 'sjtu.jwc' &&
+          typeof input === 'object' &&
+          input !== null &&
+          'key' in input &&
+          input.key === 'student-notices'
+        ) {
+          return { items: [], etag: null, modified: null, checkedAt: Date.now() };
+        }
+        return null;
       case 'secrets.get':
         return null;
       case 'browser.hasCookies':
@@ -135,6 +144,7 @@ function emptyHost(app: InstalledApp, data: string) {
   }
   return {
     handle,
+    calls,
     check: () => assert.equal(unexpected, undefined, '意外的宿主调用 ' + unexpected),
   };
 }
@@ -178,6 +188,180 @@ async function probe(id: string, call: Call) {
       break;
     }
     // 学业应用只提供 MCP 工具，在下方验证未登录的调用。
+  }
+}
+
+type McpCall = (method: string, params?: unknown) => Promise<Record<string, unknown>>;
+
+function resultText(result: Record<string, unknown>) {
+  const content = Array.isArray(result.content) ? result.content : [];
+  return content
+    .map((item) => (typeof item === 'object' && item && 'text' in item ? String(item.text) : ''))
+    .join('\n');
+}
+
+async function probeTool(id: string, name: string, mcp: McpCall, hostCalls: string[]) {
+  const assertNoNewHostCalls = (before: number, label: string) => {
+    const added = hostCalls.slice(before);
+    assert.deepEqual(added, [], `${label} 不应触发额外宿主调用，实际: ${added.join(', ')}`);
+  };
+  switch (id) {
+    case 'sjtu.academics': {
+      const result = await mcp('tools/call', { name, arguments: {} });
+      assert.ok(result.isError && resultText(result).includes('登录'), '学业查询未返回登录提示');
+      const before = hostCalls.length;
+      const invalid = await mcp('tools/call', {
+        name: 'academics_gpa',
+        arguments: { startSemester: '2025-2026-2', endSemester: '2024-2025-1' },
+      });
+      const text = resultText(invalid);
+      assert.ok(
+        invalid.isError &&
+          /结束学期|早于|startSemester|起始学期|invalid/i.test(text) &&
+          !text.includes('登录'),
+        '学业 GPA 非法学期区间错误原因不符: ' + text,
+      );
+      assertNoNewHostCalls(before, 'academics_gpa 非法参数');
+      break;
+    }
+    case 'sjtu.canvas': {
+      const result = await mcp('tools/call', { name, arguments: {} });
+      assert.ok(!result.isError, 'Canvas 状态查询失败');
+      assert.partialDeepStrictEqual(result.structuredContent, { connected: false });
+      const before = hostCalls.length;
+      const invalid = await mcp('tools/call', {
+        name: 'refresh_canvas_course',
+        arguments: { courseId: -1 },
+      });
+      const text = resultText(invalid);
+      assert.ok(
+        invalid.isError &&
+          /courseId|positive|Input validation|>=/i.test(text) &&
+          !text.includes('连接账号'),
+        'Canvas 非法课程编号错误原因不符: ' + text,
+      );
+      assertNoNewHostCalls(before, 'refresh_canvas_course 非法参数');
+      break;
+    }
+    case 'sjtu.classroom': {
+      const result = await mcp('tools/call', { name, arguments: {} });
+      assert.ok(result.isError && resultText(result).includes('登录'), '课堂查询未返回登录提示');
+      const before = hostCalls.length;
+      const invalid = await mcp('tools/call', {
+        name: 'read_classroom_transcript',
+        arguments: { videoId: 1, startSeconds: 60, endSeconds: 30 },
+      });
+      const text = resultText(invalid);
+      assert.ok(
+        invalid.isError &&
+          /endSeconds|startSeconds|大于|不能小于|早于|区间/i.test(text) &&
+          !text.includes('登录'),
+        '课堂文稿非法时间区间错误原因不符: ' + text,
+      );
+      assertNoNewHostCalls(before, 'read_classroom_transcript 非法参数');
+      break;
+    }
+    case 'sjtu.jcourse': {
+      const result = await mcp('tools/call', { name, arguments: {} });
+      assert.ok(
+        result.isError && resultText(result).includes('API Key'),
+        '选课社区查询未返回 API Key 提示',
+      );
+      const before = hostCalls.length;
+      const invalid = await mcp('tools/call', {
+        name: 'jcourse_delete_review',
+        arguments: { review_id: 1 },
+      });
+      const text = resultText(invalid);
+      assert.ok(
+        invalid.isError &&
+          /confirmed|Input validation|expected|required/i.test(text) &&
+          !text.includes('API Key'),
+        '选课社区删除评价缺少确认标记错误原因不符: ' + text,
+      );
+      assertNoNewHostCalls(before, 'jcourse_delete_review 缺少确认');
+      break;
+    }
+    case 'sjtu.jwc': {
+      const result = await mcp('tools/call', { name, arguments: {} });
+      assert.ok(!result.isError, '教务通知列表查询失败');
+      assert.partialDeepStrictEqual(result.structuredContent, { total: 0, items: [] });
+      const before = hostCalls.length;
+      const invalid = await mcp('tools/call', {
+        name: 'read_jwc_notice',
+        arguments: { noticeId: 'invalid' },
+      });
+      const text = resultText(invalid);
+      assert.ok(
+        invalid.isError && /noticeId|Invalid|jwc:|编号|Input validation/i.test(text),
+        '教务通知非法编号错误原因不符: ' + text,
+      );
+      assertNoNewHostCalls(before, 'read_jwc_notice 非法参数');
+      break;
+    }
+    case 'sjtu.mail': {
+      const result = await mcp('tools/call', { name, arguments: {} });
+      assert.ok(
+        result.isError && resultText(result).includes('连接账号'),
+        '邮箱目录查询未返回连接账号提示',
+      );
+      const before = hostCalls.length;
+      const invalid = await mcp('tools/call', {
+        name: 'get_mail_attachment',
+        arguments: { messageId: 1, part: 'bad' },
+      });
+      const text = resultText(invalid);
+      assert.ok(
+        invalid.isError &&
+          /part|Invalid|pattern|Input validation|分段/i.test(text) &&
+          !text.includes('连接账号'),
+        '邮箱附件非法分段错误原因不符: ' + text,
+      );
+      assertNoNewHostCalls(before, 'get_mail_attachment 非法参数');
+      break;
+    }
+    case 'sjtu.shuiyuan': {
+      const result = await mcp('tools/call', { name, arguments: {} });
+      assert.ok(!result.isError, '水源状态查询失败');
+      assert.partialDeepStrictEqual(result.structuredContent, { connected: false });
+      const before = hostCalls.length;
+      const invalid = await mcp('tools/call', {
+        name: 'list_shuiyuan_topics',
+        arguments: { kind: 'category' },
+      });
+      const text = resultText(invalid);
+      assert.ok(
+        invalid.isError &&
+          /categoryId|分类|Input validation|Invalid/i.test(text) &&
+          !text.includes('NOT_CONFIGURED'),
+        '水源分类查询缺少 categoryId 错误原因不符: ' + text,
+      );
+      assertNoNewHostCalls(before, 'list_shuiyuan_topics 非法参数');
+      break;
+    }
+    case 'sjtu.timetable': {
+      const result = await mcp('tools/call', {
+        name,
+        arguments: { startDate: '2026-09-14', endDate: '2026-09-20' },
+      });
+      assert.ok(!result.isError, '课表查询失败');
+      assert.partialDeepStrictEqual(result.structuredContent, {
+        items: [],
+        coverage: { complete: false },
+      });
+      const before = hostCalls.length;
+      const invalid = await mcp('tools/call', {
+        name: 'query_schedule',
+        arguments: { startDate: '2026-09-20', endDate: '2026-09-14' },
+      });
+      const text = resultText(invalid);
+      assert.ok(
+        invalid.isError && /结束日期|startDate|endDate|早于|区间|Input validation/i.test(text),
+        '课表查询非法日期区间错误原因不符: ' + text,
+      );
+      assertNoNewHostCalls(before, 'query_schedule 非法参数');
+      break;
+    }
   }
 }
 
@@ -262,14 +446,7 @@ async function run(app: InstalledApp, data: string) {
       names.add(tool.name);
     }
     assert.ok(names.has(expected), app.id + ' 缺少 ' + expected);
-    if (app.id === 'sjtu.academics') {
-      const result = await mcp('tools/call', { name: expected, arguments: {} });
-      assert.ok(
-        result.isError &&
-          result.content.some((item: { text: string }) => item.text.includes('登录')),
-        '学业查询未返回登录提示',
-      );
-    }
+    await probeTool(app.id, expected, mcp, host.calls);
     return names.size;
   } finally {
     if (child.connected) {
