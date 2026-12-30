@@ -1,6 +1,6 @@
 import { ready } from '@dela-agent/sdk/client';
 import type {
-  ShuiyuanBookmarkItem,
+  ShuiyuanBookmarkPage,
   ShuiyuanCounts,
   ShuiyuanFeed,
   ShuiyuanExportTarget,
@@ -33,10 +33,13 @@ export const shuiyuanClient = {
   topic: (input: { id: number; postNumber?: number }) => call<ShuiyuanTopicDetail>('topic', input),
   posts: (input: { topicId: number; postIds: number[] }) => call<ShuiyuanPost[]>('posts', input),
   locatePost: (postId: number) => call<ShuiyuanTopicLink>('locatePost', postId),
-  bookmarks: () => call<ShuiyuanBookmarkItem[]>('bookmarks'),
-  messages: () => call<ShuiyuanTopicPage>('messages'),
+  bookmarks: (moreUrl?: string) =>
+    call<ShuiyuanBookmarkPage>('bookmarks', moreUrl ? { moreUrl } : undefined),
+  messages: (moreUrl?: string) =>
+    call<ShuiyuanTopicPage>('messages', moreUrl ? { moreUrl } : undefined),
   notifications: () => call<ShuiyuanNotificationItem[]>('notifications'),
-  markNotificationsRead: () => call<void>('markNotificationsRead'),
+  markNotificationsRead: (id?: number) =>
+    call<void>('markNotificationsRead', id === undefined ? undefined : { id }),
   counts: () => call<ShuiyuanCounts>('counts'),
   reply: (input: { topicId: number; raw: string; replyToPostNumber?: number }) =>
     call<ShuiyuanPost>('reply', input),

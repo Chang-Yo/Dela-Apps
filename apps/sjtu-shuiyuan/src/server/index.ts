@@ -8,5 +8,11 @@ startApp(async (context) => {
   const api = shuiyuan(context);
   const mcp = tools(api, context);
   await mcp.connect(new StdioServerTransport());
-  return { ...handlers(context, api), dispose: () => mcp.close() };
+  return {
+    ...handlers(context, api),
+    dispose: async () => {
+      await api.dispose();
+      await mcp.close();
+    },
+  };
 });

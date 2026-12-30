@@ -7,6 +7,7 @@ import { z } from 'zod';
 import type { ShuiyuanNotificationItem } from '../contract';
 import { openTopic, restoreReadMarks } from './store';
 import { openPost } from './use-shuiyuan';
+import { handleMediaReleased } from './ShuiyuanHtmlBody';
 import { ShuiyuanView } from './ShuiyuanView';
 import { applyTheme } from '../../../../shared/theme';
 import './style.css';
@@ -35,6 +36,9 @@ void ready.then(async ({ params, host, backend }) => {
       ),
     );
     void client.invalidateQueries({ queryKey: ['shuiyuan', 'counts'] });
+  });
+  backend.subscribe('mediaReleased', (data) => {
+    handleMediaReleased(client, data);
   });
   createRoot(document.getElementById('root')!).render(
     <StrictMode>

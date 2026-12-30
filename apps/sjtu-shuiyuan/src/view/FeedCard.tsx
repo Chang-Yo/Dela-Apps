@@ -6,7 +6,7 @@ import { Skeleton } from '@kynthos/ui/Skeleton';
 
 export function FeedColumn({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-4 pb-10 pt-4 max-md:px-3">
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-4 pb-10 pt-4 @max-[48rem]:px-3">
       {children}
     </div>
   );
@@ -32,7 +32,7 @@ export function FeedCard({
       isInteractive
       label={label}
       contentClassName="flex items-start gap-3.5"
-      className={cn('w-full shadow-hairline hover:bg-hover max-md:p-4', className)}
+      className={cn('w-full shadow-hairline hover:bg-hover @max-[48rem]:p-4', className)}
       onClick={onClick}
     >
       {leading}
@@ -45,7 +45,7 @@ export function FeedIcon({ icon: Icon }: { icon: LucideIcon }) {
   return (
     <span
       aria-hidden="true"
-      className="mt-0.5 grid size-10 shrink-0 place-items-center rounded-full bg-inset text-ink-3 max-md:size-8"
+      className="mt-0.5 grid size-10 shrink-0 place-items-center rounded-full bg-inset text-ink-3 @max-[48rem]:size-8"
     >
       <Icon className="size-4" strokeWidth={1.8} />
     </span>
@@ -54,9 +54,9 @@ export function FeedIcon({ icon: Icon }: { icon: LucideIcon }) {
 
 export function FeedCardSkeleton() {
   return (
-    <Card aria-hidden="true" className="p-5 max-md:p-4" variant="surface">
+    <Card aria-hidden="true" className="p-5 @max-[48rem]:p-4" variant="surface">
       <div className="flex items-start gap-3.5">
-        <Skeleton className="mt-0.5 size-10 shrink-0 rounded-full max-md:size-8" />
+        <Skeleton className="mt-0.5 size-10 shrink-0 rounded-full @max-[48rem]:size-8" />
         <div className="flex min-w-0 flex-1 flex-col gap-3 py-0.5">
           <Skeleton className="h-5 w-2/3" />
           <Skeleton className="h-3 w-1/3" />

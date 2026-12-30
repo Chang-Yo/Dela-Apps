@@ -39,6 +39,7 @@ export interface ShuiyuanState {
   readonly connected: boolean;
   readonly username: string | null;
   readonly boundAt: string | null;
+  readonly corrupted?: boolean;
 }
 
 export interface ShuiyuanTopicSummary {
@@ -147,10 +148,18 @@ export interface ShuiyuanNotificationItem {
 export interface ShuiyuanBookmarkItem {
   readonly id: number;
   readonly topicId: number;
+  readonly bookmarkableType?: string | null;
+  readonly bookmarkableId?: number | null;
   readonly title: string;
   readonly excerpt: string | null;
   readonly createdAt: string;
   readonly linkedPostNumber: number | null;
+}
+
+export interface ShuiyuanBookmarkPage {
+  readonly bookmarks: readonly ShuiyuanBookmarkItem[];
+  /** Discourse `more_bookmarks_url`；null 表示没有下一页。翻页时原样回传。 */
+  readonly moreUrl: string | null;
 }
 
 export type ShuiyuanFeed =
@@ -179,3 +188,17 @@ export type ShuiyuanExportTarget =
   | { kind: 'folder' }
   | { kind: 'project'; id: string }
   | { kind: 'new'; name: string };
+
+export const MEDIA_RELEASED_ERROR_MESSAGE = '媒体资源已失效，请重试加载';
+
+export function isMediaReleasedError(error: unknown): boolean {
+  const message =
+    error instanceof Error
+      ? error.message
+      : typeof error === 'string'
+        ? error
+        : typeof error === 'object' && error !== null && 'message' in error
+          ? String((error as { message: unknown }).message)
+          : '';
+  return message.includes(MEDIA_RELEASED_ERROR_MESSAGE);
+}

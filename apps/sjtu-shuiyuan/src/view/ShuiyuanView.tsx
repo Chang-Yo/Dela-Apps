@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import { PencilLine } from 'lucide-react';
+import { Alert } from '@kynthos/ui/Alert';
 import { Button } from '@kynthos/ui/Button';
+import { InlineButton } from '@kynthos/ui/InlineButton';
 import { twMerge as cn } from 'tailwind-merge';
+import { errorMessage } from './bridge';
 import { BindCard } from './BindCard';
 import { NewMessageDialog } from './NewMessageDialog';
 import { BookmarkList, ListHeader, NotificationList } from './PersonalLists';
@@ -17,15 +20,28 @@ export function ShuiyuanView() {
   const reading = useShuiyuan((state) => state.reading);
   const [messageOpen, setMessageOpen] = useState(false);
 
-  if (!state.data && state.errorUpdateCount === 0) {
+  if (!state.data && !state.isError) {
     return (
       <div className="grid h-full place-items-center text-sm text-ink-3">正在读取绑定状态…</div>
     );
   }
-  if (!state.data?.connected) return <BindCard />;
+  if (state.isError && !state.data) {
+    return (
+      <div className="grid h-full place-items-center p-6">
+        <Alert
+          action={<InlineButton onClick={() => void state.refetch()}>重试</InlineButton>}
+          className="w-full max-w-md"
+          role="alert"
+        >
+          {errorMessage(state.error)}
+        </Alert>
+      </div>
+    );
+  }
+  if (!state.data?.connected) return <BindCard corrupted={Boolean(state.data?.corrupted)} />;
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-surface">
+    <div className="flex h-full min-h-0 flex-col bg-surface @container">
       {reading ? (
         <TopicReaderHeader reading={reading} />
       ) : (

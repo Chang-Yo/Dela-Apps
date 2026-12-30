@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Prec } from '@codemirror/state';
+import { Prec, Transaction } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import { Code, Eye, FileWarning, Maximize2, Minimize2, Paperclip, Send, X } from 'lucide-react';
 import { Button } from '@kynthos/ui/Button';
@@ -8,7 +8,17 @@ import { errorMessage } from './bridge';
 import { TextEditor, MarkdownPreview } from './ComposerEditor';
 import { showToast } from '../../../../shared/feedback';
 import { replyPreviewMarkdown, uploadMarkdown } from './shuiyuan-format';
-import { rememberUpload, useShuiyuan } from './store';
+import {
+  addPendingUpload,
+  getSessionEpoch,
+  hasUploadPlaceholder,
+  isCurrentSession,
+  nextUploadTaskId,
+  rememberUpload,
+  removePendingUpload,
+  replaceDraftPlaceholder,
+  useShuiyuan,
+} from './store';
 import { shuiyuanClient } from './use-shuiyuan';
 import { Spinner } from '@kynthos/ui/Spinner';
 
@@ -17,6 +27,7 @@ const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 type UploadItem = { key: string; name: string; error: string | null };
 
 type ReplyComposerProps = {
+  topicId: number;
   value: string;
   onChange: (text: string) => void;
   onSubmit: () => Promise<void>;
@@ -47,6 +58,7 @@ function previewImageUrl(src: string, alt: string): string | null {
 }
 
 export function ReplyComposer({
+  topicId,
   value,
   onChange,
   onSubmit,
@@ -60,23 +72,28 @@ export function ReplyComposer({
   const [busy, setBusy] = useState(false);
   const [maximized, setMaximized] = useState(false);
   const [uploads, setUploads] = useState<UploadItem[]>([]);
+  const storePendingCount = useShuiyuan((state) => state.pendingUploads[topicId]?.length ?? 0);
+  const storeSubmitting = useShuiyuan((state) => (state.submittingReplies[topicId] ?? 0) > 0);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const editorRef = useRef<HTMLDivElement>(null);
-  const uploading = uploads.some((item) => !item.error);
+  const uploading = uploads.some((item) => !item.error) || storePendingCount > 0;
+  const submitting = busy || storeSubmitting;
+  const unresolvedPlaceholder = hasUploadPlaceholder(value);
   // 上传中不许收起：占位要靠编辑器视图替换回正文。
   const close = () => {
     if (!uploading) onClose();
   };
 
   const submit = async () => {
-    if (busy || uploading || !value.trim()) return;
+    if (submitting || uploading || unresolvedPlaceholder || !value.trim()) return;
     setBusy(true);
     try {
       await onSubmit();
     } catch (reason) {
       showToast({ tone: 'danger', title: '回复发送失败', description: errorMessage(reason) });
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   };
 
   const editorView = () => {
@@ -96,19 +113,38 @@ export function ReplyComposer({
     const pos = at ?? view.state.selection.main.head;
     const before = view.state.sliceDoc(Math.max(0, pos - 1), pos);
     const insert = `${pos > 0 && before !== '\n' ? '\n' : ''}${text}\n`;
-    view.dispatch({ changes: { from: pos, insert }, selection: { anchor: pos + insert.length } });
+    view.dispatch({
+      changes: { from: pos, insert },
+      selection: { anchor: pos + insert.length },
+      annotations: Transaction.addToHistory.of(false),
+    });
   };
 
-  /** 占位已被用户删掉时视为放弃这次插入（与水源网页端一致）；离开帖子后视图已销毁则作罢。 */
-  const replacePlaceholder = (view: EditorView, placeholder: string, text: string) => {
-    const at = view.dom.isConnected ? view.state.sliceDoc().indexOf(placeholder) : -1;
-    if (at >= 0)
-      view.dispatch({ changes: { from: at, to: at + placeholder.length, insert: text } });
+  /** 占位已被用户删掉时视为放弃这次插入（与水源网页端一致）；离帖后仅经单一入口按任务身份回写草稿并跳过撤销历史。 */
+  const replacePlaceholder = (
+    view: EditorView,
+    placeholder: string,
+    text: string,
+    epoch: number,
+  ) => {
+    if (!isCurrentSession(epoch)) return;
+    if (!view.dom.isConnected) {
+      replaceDraftPlaceholder(topicId, placeholder, text, epoch);
+      return;
+    }
+    const at = view.state.sliceDoc().indexOf(placeholder);
+    if (at >= 0) {
+      view.dispatch({
+        changes: { from: at, to: at + placeholder.length, insert: text },
+        annotations: Transaction.addToHistory.of(false),
+      });
+    }
   };
 
-  // 先在落点写占位再串行上传：上传期间用户可以继续输入，附件仍落回原位置。
+  // 先在落点写带全局唯一任务 ID 的占位再串行上传：删除旧占位后重选同名文件不会错位替换。
   const uploadFiles = async (view: EditorView, files: readonly File[], at?: number) => {
     if (files.length === 0) return;
+    const epoch = getSessionEpoch();
     const queued: { file: File; key: string; placeholder: string }[] = [];
     for (const file of files) {
       const key = crypto.randomUUID();
@@ -117,27 +153,40 @@ export function ReplyComposer({
         continue;
       }
       const label = file.name.replace(/[[\]\n]/g, ' ');
-      let placeholder = `[上传中：${label}…]()`;
-      for (let n = 2; view.state.sliceDoc().includes(placeholder); n += 1) {
-        placeholder = `[上传中：${label}（${n}）…]()`;
+      let displayLabel = label;
+      const docNow = view.state.sliceDoc();
+      for (let n = 2; docNow.includes(`[上传中：${displayLabel}…](`); n += 1) {
+        displayLabel = `${label}（${n}）`;
       }
+      const taskId = nextUploadTaskId();
+      const placeholder = `[上传中：${displayLabel}…](#upload-${taskId})`;
       insertBlock(view, placeholder, queued.length === 0 ? at : undefined);
+      addPendingUpload(topicId, key, epoch);
       setUploads((current) => [...current, { key, name: file.name, error: null }]);
       queued.push({ file, key, placeholder });
     }
     for (const { file, key, placeholder } of queued) {
       try {
+        if (!isCurrentSession(epoch)) break;
+        const base64 = await readAsBase64(file);
+        if (!isCurrentSession(epoch)) break;
         const upload = await shuiyuanClient.upload({
           fileName: file.name,
-          base64: await readAsBase64(file),
+          base64,
         });
-        if (upload.url) rememberUpload(upload.shortUrl, upload.url);
-        replacePlaceholder(view, placeholder, uploadMarkdown(file, upload));
+        if (!isCurrentSession(epoch)) break;
+        if (upload.url) rememberUpload(upload.shortUrl, upload.url, epoch);
+        replacePlaceholder(view, placeholder, uploadMarkdown(file, upload), epoch);
       } catch (reason) {
-        replacePlaceholder(view, placeholder, '');
+        if (!isCurrentSession(epoch)) break;
+        replacePlaceholder(view, placeholder, '', epoch);
         showToast({ tone: 'danger', title: '附件上传失败', description: errorMessage(reason) });
+      } finally {
+        removePendingUpload(topicId, key, epoch);
+        if (isCurrentSession(epoch)) {
+          setUploads((current) => current.filter((item) => item.key !== key));
+        }
       }
-      setUploads((current) => current.filter((item) => item.key !== key));
     }
   };
 
@@ -182,7 +231,7 @@ export function ReplyComposer({
         if (event.key === 'Escape' && !event.defaultPrevented) close();
       }}
     >
-      <div className="flex h-11 shrink-0 items-center gap-1 pr-2 pl-5 max-md:pl-4">
+      <div className="flex h-11 shrink-0 items-center gap-1 pr-2 pl-5 @max-[48rem]:pl-4">
         <span className="min-w-0 truncate text-sm font-medium tabular-nums">
           {replyTarget
             ? `回复 @${replyTarget.username} · 第 ${replyTarget.postNumber} 楼`
@@ -293,14 +342,20 @@ export function ReplyComposer({
           ))}
         </div>
         <Button
-          disabled={busy || uploading || !value.trim()}
+          disabled={submitting || uploading || unresolvedPlaceholder || !value.trim()}
           size="sm"
-          title={uploading ? '附件上传中' : 'Ctrl/⌘ + Enter 发送'}
+          title={
+            uploading
+              ? '附件上传中'
+              : unresolvedPlaceholder
+                ? '正文中包含未完成的上传占位文本'
+                : 'Ctrl/⌘ + Enter 发送'
+          }
           type="button"
           onClick={() => void submit()}
         >
-          {busy ? <Spinner /> : <Send aria-hidden="true" className="size-4" />}
-          {busy ? '发送中…' : submitLabel}
+          {submitting ? <Spinner /> : <Send aria-hidden="true" className="size-4" />}
+          {submitting ? '发送中…' : submitLabel}
         </Button>
       </div>
       <input

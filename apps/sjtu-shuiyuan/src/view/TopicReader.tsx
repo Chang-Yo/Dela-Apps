@@ -1,7 +1,8 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
+  Bookmark,
   CornerUpLeft,
   ExternalLink,
   FolderPlus,
@@ -13,9 +14,26 @@ import {
 import { twMerge as cn } from 'tailwind-merge';
 import { Button } from '@kynthos/ui/Button';
 import { ShuiyuanTitle } from './shuiyuan-emoji';
-import { followTopicLink, leaveTopic, saveDraft, useShuiyuan, type Reading } from './store';
+import {
+  beginReplySubmit,
+  draftOf,
+  draftVersionOf,
+  endReplySubmit,
+  followTopicLink,
+  getSessionEpoch,
+  hasPendingUploads,
+  hasUploadPlaceholder,
+  isCurrentSession,
+  isReplySubmitting,
+  leaveTopic,
+  saveDraft,
+  useShuiyuan,
+  type Reading,
+} from './store';
 import { avatarUrl, categoryOf, formatCount, formatListDate, tagColor } from './shuiyuan-format';
 import {
+  cancelPendingJump,
+  invalidateTopicReading,
   loadedSpan,
   loadMorePosts,
   loadPostWindow,
@@ -23,6 +41,7 @@ import {
   shuiyuanClient,
   submitReply,
   topicOf,
+  topicWindowVersionOf,
   useSiteStructure,
   useToggleBookmark,
   useTopic,
@@ -34,6 +53,7 @@ import { FloorCapsule, TopicTimeline } from './TopicTimeline';
 import { errorMessage } from './bridge';
 import type { ShuiyuanPost } from '../contract';
 import { Alert } from '@kynthos/ui/Alert';
+import { InlineButton } from '@kynthos/ui/InlineButton';
 
 const ReplyComposer = lazy(async () => ({
   default: (await import('./ReplyComposer')).ReplyComposer,
@@ -64,7 +84,7 @@ type PostActionsProps = {
 function PostActions({ post, canReply, onLike, onQuote, onReply }: PostActionsProps) {
   const likeCount = post.likeCount ?? 0;
   return (
-    <footer className="mt-2.5 flex items-center justify-end gap-1 opacity-60 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 max-md:opacity-100">
+    <footer className="mt-2.5 flex items-center justify-end gap-1 opacity-60 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 @max-[48rem]:opacity-100">
       <Button
         variant="ghost"
         size="xs"
@@ -119,7 +139,7 @@ export function TopicReaderHeader({ reading }: { reading: Reading }) {
   const fromTopic = useShuiyuan((state) => state.trail.length > 0);
 
   return (
-    <header className="flex items-center gap-2 border-b border-line bg-surface/95 px-3 py-2 backdrop-blur max-md:px-2">
+    <header className="flex items-center gap-2 border-b border-line bg-surface/95 px-3 py-2 backdrop-blur @max-[48rem]:px-2">
       <Button
         aria-label={fromTopic ? '返回上一帖' : '返回信息流'}
         onClick={leaveTopic}
@@ -134,11 +154,13 @@ export function TopicReaderHeader({ reading }: { reading: Reading }) {
       {detail && !isPM ? (
         <Button
           aria-label={detail.bookmarked ? '取消收藏' : '收藏'}
+          aria-pressed={detail.bookmarked}
           onClick={() => void toggleBookmark(detail.id, detail.bookmarked)}
           size="icon-sm"
+          title={detail.bookmarked ? '取消收藏' : '收藏'}
           variant="ghost"
         >
-          <Heart
+          <Bookmark
             className={cn('size-4', detail.bookmarked && 'fill-current text-ink')}
             strokeWidth={1.8}
           />
@@ -180,7 +202,7 @@ function PostAvatar({ post }: { post: ShuiyuanPost }) {
     return (
       <ShuiyuanImage
         alt=""
-        className="size-10 shrink-0 rounded-full object-cover max-md:size-8"
+        className="size-10 shrink-0 rounded-full object-cover @max-[48rem]:size-8"
         loading="lazy"
         referrerPolicy="no-referrer"
         src={avatar}
@@ -190,7 +212,7 @@ function PostAvatar({ post }: { post: ShuiyuanPost }) {
   return (
     <span
       aria-hidden="true"
-      className="grid size-10 shrink-0 place-items-center rounded-full bg-inset text-xs font-medium text-ink-3 max-md:size-8"
+      className="grid size-10 shrink-0 place-items-center rounded-full bg-inset text-xs font-medium text-ink-3 @max-[48rem]:size-8"
     >
       {post.username.trim().charAt(0).toUpperCase() || '…'}
     </span>
@@ -209,23 +231,44 @@ export function TopicReader({ reading }: { reading: Reading }) {
   const [highlight, setHighlight] = useState<number | null>(null);
   const [loadingMore, setLoadingMore] = useState<'before' | 'after' | null>(null);
   const [currentPost, setCurrentPost] = useState<number | null>(null);
-  /** 跳到未加载区域：新楼层段提交到 DOM 后再定位；每次跳转是新对象，同楼再跳也会触发。 */
-  const [pendingJump, setPendingJump] = useState<{ postNumber: number } | null>(null);
+  /** 跳到目标楼层：以当前 reading 对象引用隔离手动定位，避免同帖往返导航复活旧跳转。 */
+  const [manualJump, setManualJump] = useState<{
+    forReading: Reading;
+    postNumber: number;
+  } | null>(null);
+  const readingJump = useMemo(
+    () => (reading.postNumber ? { postNumber: reading.postNumber } : null),
+    [reading],
+  );
+  const activeJump = manualJump && manualJump.forReading === reading ? manualJump : readingJump;
   const scrollRef = useRef<HTMLDivElement>(null);
   const topSentinelRef = useRef<HTMLDivElement>(null);
   const bottomSentinelRef = useRef<HTMLDivElement>(null);
-  const loadingRef = useRef(false);
+  const handledJumpRef = useRef<{ postNumber: number } | null>(null);
+  const activeLoadRef = useRef<{ winVer: number; reqId: number } | null>(null);
+  const loadSeqRef = useRef(0);
   /** 首个已加载楼层最近一次的视口位置，向上补楼后据此回补滚动。 */
   const firstPostRef = useRef<{ postNumber: number; top: number; atTop: boolean } | null>(null);
   const trackFrameRef = useRef(0);
+  const highlightTimerRef = useRef<number | undefined>(undefined);
   const detail = topic.data ?? null;
   const posts = detail?.posts;
+  const stream = detail?.stream;
   const isPM = detail?.archetype === 'private_message';
   const category = categoryOf(structure, detail?.categoryId ?? null);
   const span = detail ? loadedSpan(detail) : null;
   const hasBefore = span ? span.first > 0 : false;
   const hasAfter = detail && span ? span.last < detail.stream.length - 1 : false;
   const totalCount = detail?.highestPostNumber ?? 0;
+
+  useEffect(
+    () => () => {
+      window.clearTimeout(highlightTimerRef.current);
+      cancelAnimationFrame(trackFrameRef.current);
+      invalidateTopicReading(queryClient, reading);
+    },
+    [queryClient, reading],
+  );
 
   const recordFirstPost = () => {
     const root = scrollRef.current;
@@ -252,17 +295,22 @@ export function TopicReader({ reading }: { reading: Reading }) {
     setCurrentPost(current ? Number(current.dataset.postNumber) : null);
   };
 
-  const scrollToPost = (postNumber: number, smooth: boolean) => {
+  const scrollToPost = (postNumber: number, smooth: boolean): boolean => {
     const elements = postElements(scrollRef.current);
     // 目标楼被删时落到其后最近的一楼，越过末尾则落在最后一楼。
     const target =
       elements.find((element) => Number(element.dataset.postNumber) >= postNumber) ??
       elements.at(-1);
-    if (!target) return;
+    if (!target) return false;
     target.scrollIntoView({ block: 'start', behavior: smooth ? 'smooth' : 'auto' });
     const landed = Number(target.dataset.postNumber);
     setHighlight(landed);
-    window.setTimeout(() => setHighlight((current) => (current === landed ? null : current)), 1500);
+    window.clearTimeout(highlightTimerRef.current);
+    highlightTimerRef.current = window.setTimeout(
+      () => setHighlight((current) => (current === landed ? null : current)),
+      1500,
+    );
+    return true;
   };
 
   // 滚动位于顶端时浏览器的滚动锚定不生效，向上补楼会把原首楼下推，这里按位移回补；
@@ -281,28 +329,42 @@ export function TopicReader({ reading }: { reading: Reading }) {
   }, [posts]);
 
   useLayoutEffect(() => {
-    if (detail?.id && reading.postNumber) scrollToPost(reading.postNumber, false);
-  }, [detail?.id, reading.postNumber]);
+    const firstLoaded = posts?.[0];
+    const lastLoaded = posts?.at(-1);
+    const targetResolved =
+      Boolean(activeJump && firstLoaded && lastLoaded) &&
+      (activeJump!.postNumber >= firstLoaded!.postNumber || !hasBefore) &&
+      (activeJump!.postNumber <= lastLoaded!.postNumber || !hasAfter);
+    if (
+      activeJump &&
+      handledJumpRef.current !== activeJump &&
+      targetResolved &&
+      scrollToPost(activeJump.postNumber, false)
+    ) {
+      handledJumpRef.current = activeJump;
+    }
+  }, [activeJump, posts, hasBefore, hasAfter]);
 
-  useLayoutEffect(() => {
-    if (pendingJump) scrollToPost(pendingJump.postNumber, false);
-  }, [pendingJump]);
-
-  // 阅读器式的连续加载：哨兵进入视口前 320px 即向该方向补一批楼层，同一时刻只补一个方向。
+  // 阅读器式的连续加载：哨兵进入视口前 320px 即向该方向补一批楼层，同一阅读窗口内同一时刻只补一个方向。
   // 楼层变化即重建观察器，仍在视口内的哨兵会立刻再触发一次。
   useEffect(() => {
     const root = scrollRef.current;
     if (!root || (!hasBefore && !hasAfter)) return;
+    const winVer = topicWindowVersionOf(queryClient, reading);
+    const targetPostNumber = activeJump?.postNumber ?? reading.postNumber ?? undefined;
     const observer = new IntersectionObserver(
       (entries) => {
         const entry = entries.find((item) => item.isIntersecting);
-        if (!entry || loadingRef.current) return;
+        if (!entry || activeLoadRef.current?.winVer === winVer) return;
         const direction = entry.target === topSentinelRef.current ? 'before' : 'after';
-        loadingRef.current = true;
+        const reqId = ++loadSeqRef.current;
+        activeLoadRef.current = { winVer, reqId };
         setLoadingMore(direction);
-        void loadMorePosts(queryClient, reading, direction).finally(() => {
-          loadingRef.current = false;
-          setLoadingMore(null);
+        void loadMorePosts(queryClient, reading, direction, targetPostNumber).finally(() => {
+          if (activeLoadRef.current?.reqId === reqId) {
+            activeLoadRef.current = null;
+            setLoadingMore(null);
+          }
         });
       },
       { root, rootMargin: '320px 0px' },
@@ -311,21 +373,24 @@ export function TopicReader({ reading }: { reading: Reading }) {
       if (sentinel) observer.observe(sentinel);
     }
     return () => observer.disconnect();
-  }, [hasBefore, hasAfter, queryClient, reading, posts]);
+  }, [hasBefore, hasAfter, queryClient, reading, posts, stream, activeJump]);
 
   const jumpToPost = async (postNumber: number) => {
+    if (!detail) return;
     const first = posts?.[0];
     const last = posts?.at(-1);
-    if (!first || !last) return;
     const reachable =
-      (postNumber >= first.postNumber || !hasBefore) &&
-      (postNumber <= last.postNumber || !hasAfter);
+      Boolean(first && last) &&
+      (postNumber >= first!.postNumber || !hasBefore) &&
+      (postNumber <= last!.postNumber || !hasAfter);
     if (reachable) {
+      cancelPendingJump(queryClient, reading);
       scrollToPost(postNumber, true);
       return;
     }
-    await loadPostWindow(queryClient, reading, postNumber);
-    setPendingJump({ postNumber });
+    if (await loadPostWindow(queryClient, reading, postNumber)) {
+      setManualJump({ forReading: reading, postNumber });
+    }
   };
 
   const openTopicFromPost = (fromPost: number, targetTopicId: number, postNumber?: number) => {
@@ -347,19 +412,44 @@ export function TopicReader({ reading }: { reading: Reading }) {
   const placeholder = replyTarget ? `回复 @${replyTarget.username}…` : isPM ? '回复私信…' : '回复…';
   const composer = (
     <ReplyComposer
+      topicId={topicId}
       onChange={(text) => saveDraft(topicId, { text })}
       onClose={() => setComposerOpen(false)}
       onClearReplyTarget={() => saveDraft(topicId, { target: null })}
       onSubmit={async () => {
-        const postNumber = await submitReply(queryClient, reading, draft, replyTarget?.postNumber);
-        saveDraft(topicId, { text: '', target: null });
-        setComposerOpen(false);
-        // 新楼没并进已加载段（中段阅读时）就先取它附近的一段，再定位过去；期间已离开则不动。
-        const current = topicOf(queryClient, reading);
-        if (!current) return;
-        if (!current.posts.some((post) => post.postNumber === postNumber))
-          await loadPostWindow(queryClient, reading, postNumber);
-        setPendingJump({ postNumber });
+        const epoch = getSessionEpoch();
+        if (isReplySubmitting(topicId)) return;
+        const sentVersion = draftVersionOf(topicId);
+        const sent = draftOf(topicId);
+        if (hasPendingUploads(topicId)) {
+          throw new Error('仍有附件正在上传，请等待上传完成后再发送');
+        }
+        if (hasUploadPlaceholder(sent.text)) {
+          throw new Error('回复正文中仍包含未完成的上传占位文本，请删除后再发送');
+        }
+        beginReplySubmit(topicId, epoch);
+        try {
+          const postNumber = await submitReply(
+            queryClient,
+            reading,
+            sent.text,
+            sent.target?.postNumber,
+          );
+          if (!isCurrentSession(epoch)) return;
+          if (draftVersionOf(topicId) === sentVersion && !hasPendingUploads(topicId)) {
+            saveDraft(topicId, { text: '', target: null });
+            setComposerOpen(false);
+          }
+          // 新楼没并进已加载段（中段阅读时）就先取它附近的一段，再定位过去；期间已离开则不动。
+          const current = topicOf(queryClient, reading);
+          if (!current) return;
+          if (!current.posts.some((post) => post.postNumber === postNumber)) {
+            if (!(await loadPostWindow(queryClient, reading, postNumber))) return;
+          }
+          setManualJump({ forReading: reading, postNumber });
+        } finally {
+          endReplySubmit(topicId, epoch);
+        }
       }}
       placeholder={placeholder}
       replyTarget={replyTarget}
@@ -393,8 +483,15 @@ export function TopicReader({ reading }: { reading: Reading }) {
           }}
           ref={scrollRef}
         >
-          <div className="mx-auto w-full max-w-2xl px-5 pt-5 pb-14 max-md:px-4 @min-[62rem]:pb-5">
-            {topic.error ? <Alert role="alert">{errorMessage(topic.error)}</Alert> : null}
+          <div className="mx-auto w-full max-w-2xl px-5 pt-5 pb-14 @max-[48rem]:px-4 @min-[62rem]:pb-5">
+            {topic.error ? (
+              <Alert
+                action={<InlineButton onClick={() => void topic.refetch()}>重试</InlineButton>}
+                role="alert"
+              >
+                {errorMessage(topic.error)}
+              </Alert>
+            ) : null}
             {!detail && !topic.error ? (
               <p className="py-8 text-center text-sm text-ink-3">正在加载帖子…</p>
             ) : null}

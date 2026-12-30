@@ -82,9 +82,13 @@ export function ShuiyuanHeader({ username }: { username: string | null }) {
     }
   };
 
-  // 显式切换取消待发的搜索，到点不再抢回列表。
+  // 显式切换取消待发的搜索，到点不再抢回列表；离开搜索时清空输入状态。
   const selectList = (next: ListSelection) => {
     window.clearTimeout(searchTimer.current);
+    if (next.kind !== 'search') {
+      setSearch('');
+      setBeforeSearch(null);
+    }
     choose(next);
   };
 
@@ -117,10 +121,10 @@ export function ShuiyuanHeader({ username }: { username: string | null }) {
     (structure?.categories ?? []).filter((category) => category.parentId === parentId);
 
   return (
-    <header className="border-b border-line bg-surface/95 px-4 py-2 backdrop-blur max-md:px-3">
-      <div className="flex flex-col gap-2 lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:items-center">
-        <div className="flex items-center gap-2.5 lg:contents">
-          <div className="flex flex-wrap items-center gap-0.5 lg:col-start-1 lg:row-start-1 lg:justify-self-start">
+    <header className="border-b border-line bg-surface/95 px-4 py-2 backdrop-blur @max-[48rem]:px-3">
+      <div className="flex flex-col gap-2 @min-[64rem]:grid @min-[64rem]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @min-[64rem]:items-center">
+        <div className="flex items-center gap-2.5 @min-[64rem]:contents">
+          <div className="flex flex-wrap items-center gap-0.5 @min-[64rem]:col-start-1 @min-[64rem]:row-start-1 @min-[64rem]:justify-self-start">
             <PersonalButton
               active={list.kind === 'bookmarks'}
               count={null}
@@ -143,7 +147,7 @@ export function ShuiyuanHeader({ username }: { username: string | null }) {
               onClick={() => selectList({ kind: 'messages' })}
             />
           </div>
-          <div className="ml-auto flex flex-1 flex-wrap items-center justify-end gap-2.5 lg:col-start-3 lg:row-start-1 lg:ml-0 lg:justify-self-end">
+          <div className="ml-auto flex flex-1 flex-wrap items-center justify-end gap-2.5 @min-[64rem]:col-start-3 @min-[64rem]:row-start-1 @min-[64rem]:ml-0 @min-[64rem]:justify-self-end">
             <SearchInput
               aria-label="搜索水源"
               className="min-w-32 max-w-56 flex-1"
@@ -164,7 +168,7 @@ export function ShuiyuanHeader({ username }: { username: string | null }) {
             </Button>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5 lg:col-start-2 lg:row-start-1 lg:justify-self-center">
+        <div className="flex flex-wrap items-center gap-2.5 @min-[64rem]:col-start-2 @min-[64rem]:row-start-1 @min-[64rem]:justify-self-center">
           <SegmentedControl
             aria-label="信息流类型"
             onValueChange={(kind) => {

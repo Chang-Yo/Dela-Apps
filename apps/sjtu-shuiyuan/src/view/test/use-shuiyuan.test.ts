@@ -115,3 +115,89 @@ it('点赞失败只回滚本楼层，期间补进的楼层保留', async () => {
   expect(posts[0]).toMatchObject({ liked: false, likeCount: 0 });
   expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: '点赞失败' }));
 });
+
+it('并发跳楼时旧响应不会覆盖新目标窗口，失败返回 false', async () => {
+  let resolveFirst: (detail: ShuiyuanTopicDetail) => void = () => {};
+  let resolveSecond: (detail: ShuiyuanTopicDetail) => void = () => {};
+  let calls = 0;
+  api.topic = () =>
+    new Promise((resolve) => {
+      calls += 1;
+      if (calls === 1) resolveFirst = resolve;
+      else resolveSecond = resolve;
+    });
+  const first = loadPostWindow(queryClient, reading, 10);
+  const second = loadPostWindow(queryClient, reading, 50);
+  resolveSecond(makeDetail(1, [makePost(50)]));
+  expect(await second).toBe(true);
+  resolveFirst(makeDetail(1, [makePost(10)]));
+  expect(await first).toBe(false);
+  expect(topicOf(queryClient, reading)?.posts.map((p) => p.postNumber)).toEqual([50]);
+
+  api.topic = async () => {
+    throw new Error('jump failed');
+  };
+  expect(await loadPostWindow(queryClient, reading, 5)).toBe(false);
+});
+
+it('补楼按 post.id 去重并从 stream 裁剪确认缺失的已删楼层', async () => {
+  const detail = topicOf(queryClient, reading)!;
+  queryClient.setQueryData(['shuiyuan', 'topic', 1, 35], {
+    ...detail,
+    stream: [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42],
+  });
+  api.posts = async () => [makePost(40), makePost(42)];
+  await loadMorePosts(queryClient, reading, 'after');
+  const next = topicOf(queryClient, reading)!;
+  expect(next.posts.filter((p) => p.id === 40)).toHaveLength(1);
+  expect(next.stream).not.toContain(41);
+  expect(next.stream).toContain(42);
+});
+
+it('跳楼与补楼交叉时丢弃旧补楼（两种先后顺序），重开同一主题时丢弃旧跳楼', async () => {
+  let resolveMore: (posts: ShuiyuanPost[]) => void = () => {};
+  let resolveJump: (detail: ShuiyuanTopicDetail) => void = () => {};
+  api.posts = () => new Promise((resolve) => (resolveMore = resolve));
+  api.topic = () => new Promise((resolve) => (resolveJump = resolve));
+  const more = loadMorePosts(queryClient, reading, 'after');
+  const jump = loadPostWindow(queryClient, reading, 55);
+  resolveJump(makeDetail(1, [makePost(55)]));
+  expect(await jump).toBe(true);
+  resolveMore([makePost(41), makePost(42)]);
+  await more;
+  expect(topicOf(queryClient, reading)?.posts.map((p) => p.postNumber)).toEqual([55]);
+
+  // 跳楼先发起 -> 补楼后从旧窗口发起 -> 跳楼先提交 -> 旧补楼后返回：必须丢弃以免产生断档
+  let resolveJumpFirst: (detail: ShuiyuanTopicDetail) => void = () => {};
+  let resolveMoreSecond: (posts: ShuiyuanPost[]) => void = () => {};
+  api.topic = () => new Promise((resolve) => (resolveJumpFirst = resolve));
+  api.posts = () => new Promise((resolve) => (resolveMoreSecond = resolve));
+  const jumpFirst = loadPostWindow(queryClient, reading, 100);
+  const moreSecond = loadMorePosts(queryClient, reading, 'after');
+  resolveJumpFirst(makeDetail(1, [makePost(100)]));
+  expect(await jumpFirst).toBe(true);
+  resolveMoreSecond([makePost(21), makePost(22)]);
+  await moreSecond;
+  expect(topicOf(queryClient, reading)?.posts.map((p) => p.postNumber)).toEqual([100]);
+
+  // 发起跳楼 -> 移除并重新写入查询缓存 -> 旧跳楼返回必须丢弃
+  let resolveLateJump: (detail: ShuiyuanTopicDetail) => void = () => {};
+  api.topic = () => new Promise((resolve) => (resolveLateJump = resolve));
+  const staleJump = loadPostWindow(queryClient, reading, 80);
+  queryClient.removeQueries({ queryKey: ['shuiyuan', 'topic', 1, 35], exact: true });
+  queryClient.setQueryData(['shuiyuan', 'topic', 1, 35], makeDetail(1, [makePost(1)]));
+  resolveLateJump(makeDetail(1, [makePost(80)]));
+  expect(await staleJump).toBe(false);
+  expect(topicOf(queryClient, reading)?.posts.map((p) => p.postNumber)).toEqual([1]);
+});
+
+it('补楼对同一响应内的重复 post.id 也进行去重', async () => {
+  const detail = topicOf(queryClient, reading)!;
+  queryClient.setQueryData(['shuiyuan', 'topic', 1, 35], {
+    ...detail,
+    stream: [...detail.stream.slice(0, 40), 41],
+  });
+  api.posts = async () => [makePost(41), makePost(41)];
+  await loadMorePosts(queryClient, reading, 'after');
+  expect(topicOf(queryClient, reading)?.posts.filter((p) => p.id === 41)).toHaveLength(1);
+});
