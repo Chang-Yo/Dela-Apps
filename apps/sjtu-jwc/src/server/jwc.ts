@@ -57,23 +57,37 @@ function historyStart() {
 export function jwc(context: AppContext) {
   const notices = new Map<string, JwcNotice>();
   const read = () => context.storage.get<Sync>(syncKey);
-  async function page(url: string, headers: Record<string, string> = {}) {
+  async function page(
+    url: string,
+    headers: Record<string, string> = {},
+    requestSignal?: AbortSignal,
+  ) {
     if (new URL(url).origin !== origin) throw new Error('教务处地址无效');
     return fetch(url, {
       headers,
       redirect: 'error',
-      signal: AbortSignal.any([context.signal, AbortSignal.timeout(20000)]),
+      signal: requestSignal
+        ? AbortSignal.any([context.signal, AbortSignal.timeout(20000), requestSignal])
+        : AbortSignal.any([context.signal, AbortSignal.timeout(20000)]),
     });
   }
-  async function loadList(force: boolean) {
+  async function loadList(force: boolean, requestSignal?: AbortSignal) {
+    const checkAbort = () => {
+      context.signal.throwIfAborted();
+      requestSignal?.throwIfAborted();
+    };
+    checkAbort();
     const previous = await read();
+    checkAbort();
     if (previous && !force && Date.now() - previous.checkedAt < 20 * 60000) return previous.items;
     const headers: Record<string, string> = {};
     if (previous?.etag) headers['If-None-Match'] = previous.etag;
     if (previous?.modified) headers['If-Modified-Since'] = previous.modified;
-    const response = await page(listUrl, headers);
+    const response = await page(listUrl, headers, requestSignal);
+    checkAbort();
     if (response.status === 304 && previous) {
       await context.storage.set(syncKey, { ...previous, checkedAt: Date.now() });
+      checkAbort();
       return previous.items;
     }
     if (!response.ok) throw new Error('教务处请求失败（' + response.status + '）');
@@ -82,8 +96,10 @@ export function jwc(context: AppContext) {
     const fresh = new Map<string, JwcSummary>();
     const seenPages = new Set([listUrl]);
     let current = parseJwcList(await response.text(), listUrl);
+    checkAbort();
     // 首次加载近两个月。之后只追到已有的文章，避免长时间断线后漏掉中间一页。
     for (;;) {
+      checkAbort();
       for (const item of current.items) {
         if ((previous || Date.parse(item.createdAt) >= cutoff) && !fresh.has(item.id)) {
           fresh.set(item.id, { ...item, readAt: old.get(item.id)?.readAt ?? null });
@@ -100,14 +116,17 @@ export function jwc(context: AppContext) {
         break;
       if (new URL(next).origin !== origin) throw new Error('教务处分页地址无效');
       seenPages.add(next);
-      const older = await page(next);
+      const older = await page(next, {}, requestSignal);
+      checkAbort();
       if (!older.ok) throw new Error('教务处历史通知请求失败（' + older.status + '）');
       current = parseJwcList(await older.text(), next);
+      checkAbort();
     }
     for (const item of old.values()) if (!fresh.has(item.id)) fresh.set(item.id, item);
     const items = [...fresh.values()]
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .slice(0, 200);
+    checkAbort();
     await context.storage.set(syncKey, {
       items,
       etag: response.headers.get('etag'),
@@ -115,6 +134,7 @@ export function jwc(context: AppContext) {
       checkedAt: Date.now(),
     } satisfies Sync);
     notices.clear();
+    checkAbort();
     context.publish('notices', items);
     return items;
   }
@@ -128,7 +148,8 @@ export function jwc(context: AppContext) {
     );
     return result;
   }
-  const list = (force = false) => update(() => loadList(force));
+  const list = (force = false, requestSignal?: AbortSignal) =>
+    update(() => loadList(force, requestSignal));
   const markRead = (id: string | null) =>
     update(async () => {
       const saved = await read();
@@ -140,10 +161,18 @@ export function jwc(context: AppContext) {
       await context.storage.set(syncKey, { ...saved, items });
       context.publish('notices', items);
     });
-  async function notice(id: string): Promise<JwcNotice> {
+  async function notice(id: string, requestSignal?: AbortSignal): Promise<JwcNotice> {
+    const checkAbort = () => {
+      context.signal.throwIfAborted();
+      requestSignal?.throwIfAborted();
+    };
+    checkAbort();
     const cached = notices.get(id);
     if (cached) return cached;
-    const row = ((await read())?.items ?? (await list())).find((item) => item.id === id);
+    const saved = await read();
+    checkAbort();
+    const row = (saved?.items ?? (await list(false, requestSignal))).find((item) => item.id === id);
+    checkAbort();
     if (!row) throw new Error('通知不存在');
     const url = row.url;
     if (new URL(url).origin !== origin)
@@ -155,9 +184,11 @@ export function jwc(context: AppContext) {
         html: '<p>这条通知发布在外部网站，请点击「查看原文」。</p>',
         attachments: [],
       };
-    const response = await page(url);
+    const response = await page(url, {}, requestSignal);
+    checkAbort();
     if (!response.ok) throw new Error('教务处正文请求失败（' + response.status + '）');
     const $ = load(await response.text());
+    checkAbort();
     const content = $('.v_news_content');
     if (!content.length) throw new Error('未能读取通知正文，请查看原文');
     const files: JwcNotice['attachments'] = [];

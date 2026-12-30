@@ -218,7 +218,11 @@ export const emailDraftSchema = z.strictObject({
 });
 
 /** Agent 只能写入纯文本草稿，附件由已同步的邮件分段引用，绝不解释文件系统路径。 */
-export async function prepareEmail(mail: Mailbox, input: unknown) {
+export async function prepareEmail(mail: Mailbox, input: unknown, requestSignal?: AbortSignal) {
+  const signal = requestSignal
+    ? AbortSignal.any([mail.context.signal, requestSignal])
+    : mail.context.signal;
+  signal.throwIfAborted();
   const args = emailDraftSchema.parse(input);
   const account = mail.account;
   if (!account) throw new Error('请先连接邮箱');
@@ -226,19 +230,32 @@ export async function prepareEmail(mail: Mailbox, input: unknown) {
   let size = 0;
   try {
     for (const item of args.attachments) {
+      signal.throwIfAborted();
       if (mailAttachment(mail, item.messageId, item.part).row.deleted_at)
         throw new Error('无法使用已删除邮件的附件');
-      const file = await withAttachment(mail, item.messageId, item.part, async (name, data) => {
-        const chunks: Buffer[] = [];
-        for await (const chunk of data) {
-          size += chunk.length;
-          if (size > MAX_FILE_BYTES) throw new Error('附件总大小超过 70 MB');
-          chunks.push(chunk);
-        }
-        return addFile(mail, account.id, name, 'attachment', Buffer.concat(chunks));
-      });
-      attachmentIds.push(file.id);
+      await withAttachment(
+        mail,
+        item.messageId,
+        item.part,
+        async (name, data) => {
+          const chunks: Buffer[] = [];
+          for await (const chunk of data) {
+            signal.throwIfAborted();
+            size += chunk.length;
+            if (size > MAX_FILE_BYTES) throw new Error('附件总大小超过 70 MB');
+            chunks.push(chunk);
+          }
+          signal.throwIfAborted();
+          const file = addFile(mail, account.id, name, 'attachment', Buffer.concat(chunks));
+          attachmentIds.push(file.id);
+          signal.throwIfAborted();
+          return file;
+        },
+        signal,
+      );
+      signal.throwIfAborted();
     }
+    signal.throwIfAborted();
     const draft = saveLocalDraft(mail, {
       account: account.address,
       recipientText: args.to.join(', '),
@@ -259,6 +276,7 @@ export async function prepareEmail(mail: Mailbox, input: unknown) {
     };
   } catch (error) {
     releaseComposeFiles(mail, attachmentIds);
+    if (signal.aborted) throw signal.reason ?? error;
     throw error;
   }
 }

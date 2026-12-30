@@ -51,14 +51,20 @@ function shanghaiDayToUtc(date: string, edge: 'start' | 'end'): string {
   return new Date(utcMillis - 8 * 3600000).toISOString();
 }
 
-export async function querySchedule(api: Timetable, input: z.infer<typeof queryScheduleInput>) {
+export async function querySchedule(
+  api: Timetable,
+  input: z.infer<typeof queryScheduleInput>,
+  signal?: AbortSignal,
+) {
+  signal?.throwIfAborted();
   const semester = input.semester ?? currentSemester();
   const startAt = input.startDate ? shanghaiDayToUtc(input.startDate, 'start') : input.startAt!;
   const endAt = input.endDate ? shanghaiDayToUtc(input.endDate, 'end') : input.endAt!;
   const duration = Date.parse(endAt) - Date.parse(startAt);
   if (duration <= 0 || duration > 366 * 86400000)
     throw new Error('查询区间须为正数且不超过 366 天');
-  const { lessons, omitted, semesterStart, lastSyncedAt } = await api.state(semester);
+  const { lessons, omitted, semesterStart, lastSyncedAt } = await api.state(semester, signal);
+  signal?.throwIfAborted();
   const { items, warnings } = lessonOccurrences(lessons, semesterStart, startAt, endAt);
   if (omitted.length) warnings.push('Courses without a confirmed time: ' + omitted.join(', '));
   if (!lastSyncedAt) warnings.push('This term is not synced. Sync it on the Timetable page.');
@@ -88,7 +94,10 @@ export function tools(context: AppContext, api: Timetable) {
       inputSchema: queryScheduleInput,
       annotations,
     },
-    async (input) => response(await querySchedule(api, input)),
+    async (input, extra) => {
+      extra.signal.throwIfAborted();
+      return response(await querySchedule(api, input, extra.signal));
+    },
   );
   server.registerTool(
     'online_schedule',
@@ -102,9 +111,12 @@ export function tools(context: AppContext, api: Timetable) {
       }),
       annotations,
     },
-    async ({ semester = currentSemester(), week, level }) => {
-      if (level === 'undergraduate') return response(await onlineSchedule(context, semester, week));
-      const data = await fetchGraduateTimetable(context, semester, false);
+    async ({ semester = currentSemester(), week, level }, extra) => {
+      extra.signal.throwIfAborted();
+      if (level === 'undergraduate')
+        return response(await onlineSchedule(context, semester, week, extra.signal));
+      const data = await fetchGraduateTimetable(context, semester, false, extra.signal);
+      extra.signal.throwIfAborted();
       return response({
         semester,
         week,
@@ -126,8 +138,12 @@ export function tools(context: AppContext, api: Timetable) {
       }),
       annotations,
     },
-    async ({ semester = currentSemester(), page }) =>
-      response(await examSchedule(context, semester, page)),
+    async ({ semester = currentSemester(), page }, extra) => {
+      extra.signal.throwIfAborted();
+      const result = await examSchedule(context, semester, page, extra.signal);
+      extra.signal.throwIfAborted();
+      return response(result);
+    },
   );
   server.registerTool(
     'export_schedule',
@@ -137,7 +153,10 @@ export function tools(context: AppContext, api: Timetable) {
       inputSchema: z.strictObject({ semester: semesterSchema.optional() }),
       annotations: { readOnlyHint: false, destructiveHint: false },
     },
-    async ({ semester = currentSemester() }) => response(await api.exportCalendar(semester)),
+    async ({ semester = currentSemester() }, extra) => {
+      extra.signal.throwIfAborted();
+      return response(await api.exportCalendar(semester, extra.signal));
+    },
   );
   return server;
 }

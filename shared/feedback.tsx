@@ -5,9 +5,36 @@ type Feedback = Pick<ToastProps, 'title' | 'description' | 'tone'>;
 const useFeedback = create<(Feedback & { id: number })[]>(() => []);
 let nextId = 0;
 
+export function enqueueToast<T extends { tone?: ToastProps['tone'] }>(
+  items: readonly T[],
+  item: T,
+  limit = 4,
+): T[] {
+  const cap = Number.isFinite(limit) ? Math.floor(limit) : 4;
+  if (cap <= 0) return [];
+  const next = [...items];
+  while (next.length > cap) {
+    const nonDangerIndex = next.findIndex((entry) => entry.tone !== 'danger');
+    next.splice(nonDangerIndex >= 0 ? nonDangerIndex : 0, 1);
+  }
+  if (next.length === cap) {
+    const nonDangerIndex = next.findIndex((entry) => entry.tone !== 'danger');
+    if (nonDangerIndex >= 0) {
+      next.splice(nonDangerIndex, 1);
+    } else if (item.tone !== 'danger') {
+      // 全为 danger 时不让普通提示挤掉已有错误提示。
+      return next;
+    } else {
+      next.shift();
+    }
+  }
+  next.push(item);
+  return next;
+}
+
 export function showToast(message: Feedback) {
   const item = { ...message, id: ++nextId };
-  useFeedback.setState((items) => [...items.slice(-3), item], true);
+  useFeedback.setState((items) => enqueueToast(items, item), true);
 }
 
 export function Toaster() {

@@ -23,9 +23,11 @@ export function commands(context: AppContext) {
   const { jcourseRequest, jcourseUser } = community(context);
   return {
     ...catalog(teaching(context)),
-    me: tool('Verify the current account.', empty, () => jcourseUser()),
-    course_filters: tool('List available course filters.', empty, () =>
-      jcourseRequest('course/filter'),
+    me: tool('Verify the current account.', empty, (_args, signal) =>
+      jcourseUser(undefined, signal),
+    ),
+    course_filters: tool('List available course filters.', empty, (_args, signal) =>
+      jcourseRequest('course/filter', { signal }),
     ),
     courses: tool(
       'Search courses, optionally limited to one teacher or a personal list.',
@@ -43,22 +45,24 @@ export function commands(context: AppContext) {
         order_by: z.enum(['rating_score', 'rating_count', 'rating_avg']).optional(),
         ascend: z.boolean().optional(),
       }),
-      ({ teacher_id, list, ...query }) => {
+      ({ teacher_id, list, ...query }, signal) => {
         if (teacher_id && list) throw new Error('Choose either teacher_id or list.');
         const path = teacher_id ? `teacher/${teacher_id}/course` : `course/${list ?? ''}`;
-        return jcourseRequest(path, { query });
+        return jcourseRequest(path, { query, signal });
       },
     ),
     hot_courses: tool(
       'List trending courses by activity.',
       z.strictObject({ period: z.enum(['week', 'month']).optional(), limit: id.optional() }),
-      (query) => jcourseRequest('course/hot', { query }),
+      (query, signal) => jcourseRequest('course/hot', { query, signal }),
     ),
-    course: tool('Get offerings, teachers, ratings and personal status.', course, ({ course_id }) =>
-      jcourseRequest(`course/${course_id}`),
+    course: tool(
+      'Get offerings, teachers, ratings and personal status.',
+      course,
+      ({ course_id }, signal) => jcourseRequest(`course/${course_id}`, { signal }),
     ),
-    teacher_filters: tool('List teacher departments and titles.', empty, () =>
-      jcourseRequest('teacher/filter'),
+    teacher_filters: tool('List teacher departments and titles.', empty, (_args, signal) =>
+      jcourseRequest('teacher/filter', { signal }),
     ),
     teachers: tool(
       'Search teachers.',
@@ -68,16 +72,18 @@ export function commands(context: AppContext) {
         department: text.optional(),
         title: text.optional(),
       }),
-      (query) => jcourseRequest('teacher/', { query }),
+      (query, signal) => jcourseRequest('teacher/', { query, signal }),
     ),
-    teacher: tool('Get a teacher.', z.strictObject({ teacher_id: id }), ({ teacher_id }) =>
-      jcourseRequest(`teacher/${teacher_id}`),
+    teacher: tool('Get a teacher.', z.strictObject({ teacher_id: id }), ({ teacher_id }, signal) =>
+      jcourseRequest(`teacher/${teacher_id}`, { signal }),
     ),
-    review_filters: tool('List semesters and ratings with reviews.', course, ({ course_id }) =>
-      jcourseRequest(`course/${course_id}/review/filter`),
+    review_filters: tool(
+      'List semesters and ratings with reviews.',
+      course,
+      ({ course_id }, signal) => jcourseRequest(`course/${course_id}/review/filter`, { signal }),
     ),
-    review_trend: tool('Get rating trends by semester.', course, ({ course_id }) =>
-      jcourseRequest(`course/${course_id}/review/trend`),
+    review_trend: tool('Get rating trends by semester.', course, ({ course_id }, signal) =>
+      jcourseRequest(`course/${course_id}/review/trend`, { signal }),
     ),
     reviews: tool(
       'Search reviews globally, for a course, by me or for followed courses.',
@@ -91,72 +97,92 @@ export function commands(context: AppContext) {
         order_by: z.enum(['like_count', 'created_at', 'updated_at']).optional(),
         ascend: z.boolean().optional(),
       }),
-      async ({ course_id, list, ...query }) => {
+      async ({ course_id, list, ...query }, signal) => {
         if (course_id && list) throw new Error('Choose either course_id or list.');
-        if (course_id) return jcourseRequest(`course/${course_id}/review`, { query });
+        if (course_id) return jcourseRequest(`course/${course_id}/review`, { query, signal });
         if (list === 'mine')
-          return jcourseRequest(`user/${(await jcourseUser()).id}/review`, { query });
-        return jcourseRequest(list ? 'review/followed' : 'review', { query });
+          return jcourseRequest(`user/${(await jcourseUser(undefined, signal)).id}/review`, {
+            query,
+            signal,
+          });
+        return jcourseRequest(list ? 'review/followed' : 'review', { query, signal });
       },
     ),
     review: tool(
       'Get a review and vote status.',
       z.strictObject({ review_id: id }),
-      ({ review_id }) => jcourseRequest(`review/${review_id}`),
+      ({ review_id }, signal) => jcourseRequest(`review/${review_id}`, { signal }),
     ),
-    enrollments: tool('List my jCourse enrollment records.', empty, () =>
-      jcourseRequest('course/enrolled'),
+    enrollments: tool('List my jCourse enrollment records.', empty, (_args, signal) =>
+      jcourseRequest('course/enrolled', { signal }),
     ),
-    points: tool('Get my points and history.', z.strictObject(page), async (query) =>
-      jcourseRequest(`user/${(await jcourseUser()).id}/point`, { query }),
+    points: tool('Get my points and history.', z.strictObject(page), async (query, signal) =>
+      jcourseRequest(`user/${(await jcourseUser(undefined, signal)).id}/point`, { query, signal }),
     ),
-    announcements: tool('List active announcements.', empty, () => jcourseRequest('announcement/')),
+    announcements: tool('List active announcements.', empty, (_args, signal) =>
+      jcourseRequest('announcement/', { signal }),
+    ),
     set_notification: tool(
       'Change course notifications. 0 normal, 1 follow, 2 ignore.',
       z.strictObject({ confirmed, course_id: id, level: z.int().min(0).max(2) }),
-      ({ course_id, level }) =>
-        jcourseRequest(`course/${course_id}/notification`, { method: 'POST', body: { level } }),
+      ({ course_id, level }, signal) =>
+        jcourseRequest(`course/${course_id}/notification`, {
+          method: 'POST',
+          body: { level },
+          signal,
+        }),
     ),
     create_review: tool(
       'Publish a new course review.',
       z.strictObject({ confirmed, course_id: id, ...review }),
-      ({ course_id, semester, rating, content, score }) =>
+      ({ course_id, semester, rating, content, score }, signal) =>
         jcourseRequest('review/', {
           method: 'POST',
           body: { course_id, semester, rating, content, score },
+          signal,
         }),
     ),
     update_review: tool(
       'Replace an existing review with the approved version.',
       z.strictObject({ confirmed, review_id: id, ...review }),
-      ({ review_id, semester, rating, content, score }) =>
+      ({ review_id, semester, rating, content, score }, signal) =>
         jcourseRequest(`review/${review_id}`, {
           method: 'PUT',
           body: { semester, rating, content, score },
+          signal,
         }),
     ),
     delete_review: tool(
       'Delete one review.',
       z.strictObject({ confirmed, review_id: id }),
-      ({ review_id }) => jcourseRequest(`review/${review_id}`, { method: 'DELETE' }),
+      ({ review_id }, signal) =>
+        jcourseRequest(`review/${review_id}`, { method: 'DELETE', signal }),
     ),
     vote: tool(
       'Vote on a review. 1 upvote, -1 downvote, 0 undo.',
       z.strictObject({ confirmed, review_id: id, vote_type: z.int().min(-1).max(1) }),
-      ({ review_id, vote_type }) =>
-        jcourseRequest(`review/${review_id}/vote`, { method: 'POST', body: { vote_type } }),
+      ({ review_id, vote_type }, signal) =>
+        jcourseRequest(`review/${review_id}/vote`, {
+          method: 'POST',
+          body: { vote_type },
+          signal,
+        }),
     ),
     add_enrollment: tool(
       'Add a jCourse record where manual entry is supported.',
       z.strictObject({ confirmed, course_id: id, semester: text }),
-      ({ course_id, semester }) =>
-        jcourseRequest(`course/${course_id}/enrollment`, { method: 'POST', body: { semester } }),
+      ({ course_id, semester }, signal) =>
+        jcourseRequest(`course/${course_id}/enrollment`, {
+          method: 'POST',
+          body: { semester },
+          signal,
+        }),
     ),
     delete_enrollment: tool(
       'Delete one jCourse record using its enrollment ID.',
       z.strictObject({ confirmed, enrollment_id: id }),
-      ({ enrollment_id }) =>
-        jcourseRequest(`course/enrollment/${enrollment_id}`, { method: 'DELETE' }),
+      ({ enrollment_id }, signal) =>
+        jcourseRequest(`course/enrollment/${enrollment_id}`, { method: 'DELETE', signal }),
     ),
   };
 }

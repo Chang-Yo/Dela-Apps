@@ -189,7 +189,7 @@ beforeEach(async () => {
 afterEach(() => {
   app.dispose();
   vi.unstubAllGlobals();
-  rmSync(root, { recursive: true, force: true });
+  rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
 });
 
 async function connect() {
@@ -481,6 +481,721 @@ it('批量导出只含文件分区，重名不覆盖，软链接或目录联接�
   const { failed } = await app.session().files.exportCourses([1], target);
   expect(failed[0]).toContain('链接');
   expect(readdirSync(outside)).toEqual([]);
+});
+
+it('预取消的导出信号会在发起下载前中止', async () => {
+  await connect();
+  const count = host.requests.length;
+  const controller = new AbortController();
+  controller.abort(new Error('export-cancelled'));
+  await expect(
+    app.session().files.exportSource('canvas-file:77', root, undefined, controller.signal),
+  ).rejects.toThrow('export-cancelled');
+  expect(host.requests).toHaveLength(count);
+});
+
+it('导出遇同名文件 EEXIST 后取消不会继续写入编号副本', async () => {
+  await connect();
+  const out = join(root, 'export-cancel');
+  mkdirSync(out, { recursive: true });
+  writeFileSync(join(out, '课件.pdf'), 'existing');
+  const controller = new AbortController();
+  const { copyNew } = await import('../files');
+  const cachedPath = join(out, 'source.pdf');
+  writeFileSync(cachedPath, '%PDF-');
+  const { link } = await import('node:fs/promises');
+  // 第 1 次发布（课件.pdf）遭遇真实 EEXIST 后立即触发取消，断言不会继续尝试 课件 (1).pdf。
+  let calls = 0;
+  await expect(
+    copyNew(cachedPath, out, '课件.pdf', controller.signal, async (from, to) => {
+      calls++;
+      try {
+        await link(from, to);
+      } catch (error) {
+        if (calls === 1) controller.abort(new Error('cancel-after-eexist'));
+        throw error;
+      }
+    }),
+  ).rejects.toThrow('cancel-after-eexist');
+  expect(calls).toBe(1);
+  expect(readFileSync(join(out, '课件.pdf'), 'utf8')).toBe('existing');
+  expect(readdirSync(out).sort()).toEqual(['source.pdf', '课件.pdf']);
+});
+
+it('硬链接返回 ENOTSUP 时在回退复制开始前取消不会留下目标文件', async () => {
+  const { copyNew, publishExclusiveFile } = await import('../files');
+  const out = join(root, 'fallback-cancel-before');
+  mkdirSync(out, { recursive: true });
+  const source = join(out, 'source.bin');
+  writeFileSync(source, Buffer.alloc(8 * 1024 * 1024, 0x42));
+  const controller = new AbortController();
+  const reason = new Error('fallback-before-cancel');
+  await expect(
+    copyNew(source, out, '课件.pdf', controller.signal, (from, to, sig, expected) =>
+      publishExclusiveFile(from, to, expected, sig, async () => {
+        controller.abort(reason);
+        throw Object.assign(new Error('not supported'), { code: 'ENOTSUP' });
+      }),
+    ),
+  ).rejects.toBe(reason);
+  expect(readdirSync(out)).toEqual(['source.bin']);
+});
+
+it('硬链接返回 ENOTSUP 时在回退复制期间取消会按目标身份清理残留文件', async () => {
+  const { copyNew, publishExclusiveFile } = await import('../files');
+  const out = join(root, 'fallback-cancel-during');
+  mkdirSync(out, { recursive: true });
+  const source = join(out, 'source.bin');
+  writeFileSync(source, Buffer.alloc(8 * 1024 * 1024, 0x43));
+  const controller = new AbortController();
+  const reason = new Error('fallback-during-cancel');
+  let sawTarget = false;
+  await expect(
+    copyNew(source, out, '课件.pdf', controller.signal, (from, to, sig, expected) =>
+      publishExclusiveFile(
+        from,
+        to,
+        expected,
+        sig,
+        async () => {
+          throw Object.assign(new Error('not supported'), { code: 'ENOTSUP' });
+        },
+        (openedPath) => {
+          sawTarget = readdirSync(out).includes('课件.pdf') && openedPath === join(out, '课件.pdf');
+          controller.abort(reason);
+        },
+      ),
+    ),
+  ).rejects.toBe(reason);
+  expect(sawTarget).toBe(true);
+  expect(readdirSync(out)).toEqual(['source.bin']);
+});
+
+it('硬链接返回 ENOTSUP 且目标已存在时顺延编号且不修改原文件', async () => {
+  const { copyNew, publishExclusiveFile } = await import('../files');
+  const out = join(root, 'fallback-existing');
+  mkdirSync(out, { recursive: true });
+  const source = join(out, 'source.bin');
+  const existing = join(out, '课件.pdf');
+  writeFileSync(source, 'fresh-content');
+  writeFileSync(existing, 'user-original');
+  const created = await copyNew(
+    source,
+    out,
+    '课件.pdf',
+    new AbortController().signal,
+    (from, to, sig, expected) =>
+      publishExclusiveFile(from, to, expected, sig, async () => {
+        throw Object.assign(new Error('not supported'), { code: 'ENOTSUP' });
+      }),
+  );
+  expect(created).toBe(join(out, '课件 (1).pdf'));
+  expect(readFileSync(existing, 'utf8')).toBe('user-original');
+  expect(readFileSync(created, 'utf8')).toBe('fresh-content');
+  expect(readdirSync(out).filter((name) => name.startsWith('.delion-export-'))).toEqual([]);
+});
+
+it('重名重试期间暂存文件被替换时拒绝错误发布并保留全部已有与替换文件', async () => {
+  const { copyNew, publishExclusiveFile } = await import('../files');
+  const out = join(root, 'retry-temp-swap');
+  mkdirSync(out, { recursive: true });
+  const source = join(out, 'source.bin');
+  writeFileSync(source, Buffer.alloc(1024 * 1024, 0x44));
+  for (let i = 0; i < 32; i++) {
+    writeFileSync(join(out, i ? `课件 (${i}).pdf` : '课件.pdf'), `orig-${i}`);
+  }
+  const saved = join(out, 'saved-staged.bin');
+  let replaced = false;
+  let decoyPath = '';
+  await expect(
+    copyNew(
+      source,
+      out,
+      '课件.pdf',
+      new AbortController().signal,
+      async (from, to, sig, expected) => {
+        try {
+          return await publishExclusiveFile(from, to, expected, sig);
+        } catch (error) {
+          if (!replaced && (error as NodeJS.ErrnoException).code === 'EEXIST') {
+            replaced = true;
+            decoyPath = from;
+            renameSync(from, saved);
+            writeFileSync(from, 'decoy');
+          }
+          throw error;
+        }
+      },
+    ),
+  ).rejects.toThrow('导出临时文件已变更');
+  expect(replaced).toBe(true);
+  expect(readdirSync(out)).not.toContain('课件 (32).pdf');
+  expect(readFileSync(decoyPath, 'utf8')).toBe('decoy');
+  expect(readFileSync(saved).byteLength).toBe(1024 * 1024);
+  for (let i = 0; i < 32; i++) {
+    expect(readFileSync(join(out, i ? `课件 (${i}).pdf` : '课件.pdf'), 'utf8')).toBe(`orig-${i}`);
+  }
+});
+
+it('硬链接发布后目标身份不匹配时拒绝返回成功且不误删目标替换文件', async () => {
+  const { copyNew } = await import('../files');
+  const out = join(root, 'post-link-mismatch');
+  mkdirSync(out, { recursive: true });
+  const source = join(out, 'source.bin');
+  writeFileSync(source, 'real-payload');
+  await expect(
+    copyNew(source, out, '课件.pdf', new AbortController().signal, async (_from, to) => {
+      writeFileSync(to, 'decoy');
+    }),
+  ).rejects.toThrow('导出目标文件已变更或不存在');
+  expect(readFileSync(join(out, '课件.pdf'), 'utf8')).toBe('decoy');
+  expect(readdirSync(out).filter((name) => name.startsWith('.delion-export-'))).toEqual([]);
+});
+
+it('回退复制期间目标文件被移走时明确失败且不返回不存在的路径', async () => {
+  const { copyNew, publishExclusiveFile } = await import('../files');
+  const out = join(root, 'fallback-target-moved');
+  mkdirSync(out, { recursive: true });
+  const source = join(out, 'source.bin');
+  const saved = join(out, '课件.pdf.saved');
+  writeFileSync(source, Buffer.alloc(8 * 1024 * 1024, 0x45));
+  let sawTarget = false;
+  await expect(
+    copyNew(source, out, '课件.pdf', new AbortController().signal, (from, to, sig, expected) =>
+      publishExclusiveFile(
+        from,
+        to,
+        expected,
+        sig,
+        async () => {
+          throw Object.assign(new Error('not supported'), { code: 'ENOTSUP' });
+        },
+        (openedPath) => {
+          sawTarget = true;
+          renameSync(openedPath, saved);
+        },
+      ),
+    ),
+  ).rejects.toThrow('导出目标文件已变更或不存在');
+  expect(sawTarget).toBe(true);
+  expect(readdirSync(out)).not.toContain('课件.pdf');
+  expect(readFileSync(saved).byteLength).toBe(8 * 1024 * 1024);
+  expect(readdirSync(out).filter((name) => name.startsWith('.delion-export-'))).toEqual([]);
+});
+
+it('回退复制期间目标文件被替换时明确失败且保留替换文件与原件', async () => {
+  const { copyNew, publishExclusiveFile } = await import('../files');
+  const out = join(root, 'fallback-target-replaced');
+  mkdirSync(out, { recursive: true });
+  const source = join(out, 'source.bin');
+  const target = join(out, '课件.pdf');
+  const saved = join(out, '课件.pdf.saved');
+  writeFileSync(source, Buffer.alloc(8 * 1024 * 1024, 0x46));
+  let sawTarget = false;
+  await expect(
+    copyNew(source, out, '课件.pdf', new AbortController().signal, (from, to, sig, expected) =>
+      publishExclusiveFile(
+        from,
+        to,
+        expected,
+        sig,
+        async () => {
+          throw Object.assign(new Error('not supported'), { code: 'ENOTSUP' });
+        },
+        (openedPath) => {
+          sawTarget = true;
+          renameSync(openedPath, saved);
+          writeFileSync(openedPath, 'decoy');
+        },
+      ),
+    ),
+  ).rejects.toThrow('导出目标文件已变更或不存在');
+  expect(sawTarget).toBe(true);
+  expect(readFileSync(target, 'utf8')).toBe('decoy');
+  expect(readFileSync(saved).byteLength).toBe(8 * 1024 * 1024);
+  expect(readdirSync(out).filter((name) => name.startsWith('.delion-export-'))).toEqual([]);
+});
+
+it('MCP link_canvas_source 在回退复制正常、目标被替换与目标被移走时返回真实状态', async () => {
+  await connect();
+  const session = app.session();
+  const cached = await session.files.read(session.courses.getSource('canvas-file:77'));
+  const cachedPath = join(root, cached.path);
+  writeFileSync(cachedPath, Buffer.alloc(8 * 1024 * 1024, 0x47));
+  const { copyNew, publishExclusiveFile } = await import('../files');
+  const server = tools(app, host.context);
+  const client = new Client({ name: 'test', version: '1' });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(a), client.connect(b)]);
+  const originalExport = session.files.exportSource;
+  let currentOut = '';
+  let onOpened: ((to: string) => void) | undefined;
+  session.files.exportSource = async (_id, target, name, callSignal) =>
+    copyNew(
+      cachedPath,
+      target,
+      name?.trim() || '课件.pdf',
+      callSignal ?? session.signal,
+      (from, to, sig, expected) =>
+        publishExclusiveFile(
+          from,
+          to,
+          expected,
+          sig,
+          async () => {
+            throw Object.assign(new Error('not supported'), { code: 'ENOTSUP' });
+          },
+          onOpened,
+        ),
+    );
+  try {
+    // 1. 正常回退复制
+    onOpened = undefined;
+    currentOut = join(root, 'mcp-fallback-ok');
+    mkdirSync(currentOut, { recursive: true });
+    host.remote.destination = currentOut;
+    const okRes = await client.callTool({
+      name: 'link_canvas_source',
+      arguments: { sourceId: 'canvas-file:77' },
+    });
+    expect(okRes.isError).not.toBe(true);
+    expect(okRes.structuredContent).toMatchObject({
+      cancelled: false,
+      path: join(currentOut, '课件.pdf'),
+    });
+    expect(readFileSync(join(currentOut, '课件.pdf')).byteLength).toBe(8 * 1024 * 1024);
+
+    // 2. 目标被替换
+    currentOut = join(root, 'mcp-fallback-replace');
+    mkdirSync(currentOut, { recursive: true });
+    host.remote.destination = currentOut;
+    const replaceTarget = join(currentOut, '课件.pdf');
+    const replaceSaved = join(currentOut, '课件.pdf.saved');
+    onOpened = (openedPath) => {
+      renameSync(openedPath, replaceSaved);
+      writeFileSync(openedPath, 'decoy');
+    };
+    const replaceRes = await client.callTool({
+      name: 'link_canvas_source',
+      arguments: { sourceId: 'canvas-file:77' },
+    });
+    expect(replaceRes.isError).toBe(true);
+    expect(readFileSync(replaceTarget, 'utf8')).toBe('decoy');
+    expect(readFileSync(replaceSaved).byteLength).toBe(8 * 1024 * 1024);
+    expect(readdirSync(currentOut).filter((n) => n.startsWith('.delion-export-'))).toEqual([]);
+
+    // 3. 目标被移走
+    currentOut = join(root, 'mcp-fallback-move');
+    mkdirSync(currentOut, { recursive: true });
+    host.remote.destination = currentOut;
+    const moveSaved = join(currentOut, '课件.pdf.saved');
+    onOpened = (openedPath) => {
+      renameSync(openedPath, moveSaved);
+    };
+    const moveRes = await client.callTool({
+      name: 'link_canvas_source',
+      arguments: { sourceId: 'canvas-file:77' },
+    });
+    expect(moveRes.isError).toBe(true);
+    expect(readdirSync(currentOut)).not.toContain('课件.pdf');
+    expect(readFileSync(moveSaved).byteLength).toBe(8 * 1024 * 1024);
+    expect(readdirSync(currentOut).filter((n) => n.startsWith('.delion-export-'))).toEqual([]);
+  } finally {
+    onOpened = undefined;
+    session.files.exportSource = originalExport;
+    await Promise.all([client.close(), server.close()]);
+  }
+});
+
+it('源文件缺失时 copyNew 不得删除已有目标文件', async () => {
+  const { copyNew } = await import('../files');
+  const out = join(root, 'copy-missing-source');
+  mkdirSync(out, { recursive: true });
+  const target = join(out, '课件.pdf');
+  writeFileSync(target, 'user-original');
+  await expect(
+    copyNew(join(out, 'missing.pdf'), out, '课件.pdf', new AbortController().signal),
+  ).rejects.toThrow();
+  expect(readFileSync(target, 'utf8')).toBe('user-original');
+  expect(readdirSync(out)).toEqual(['课件.pdf']);
+});
+
+it('打开文件期间立即取消 copyNew 不得删除已有目标文件', async () => {
+  const { copyNew } = await import('../files');
+  const out = join(root, 'copy-abort-open');
+  mkdirSync(out, { recursive: true });
+  const source = join(out, 'source.pdf');
+  const target = join(out, '课件.pdf');
+  writeFileSync(source, 'new-content');
+  writeFileSync(target, 'user-original');
+  const controller = new AbortController();
+  const pending = copyNew(source, out, '课件.pdf', controller.signal);
+  controller.abort(new Error('cancel'));
+  await expect(pending).rejects.toThrow('cancel');
+  expect(readFileSync(target, 'utf8')).toBe('user-original');
+  expect(readdirSync(out).sort()).toEqual(['source.pdf', '课件.pdf']);
+});
+
+it('exportSource 在导出已缓存课件期间取消不会误删已有同名文件', async () => {
+  await connect();
+  const session = app.session();
+  await session.files.read(session.courses.getSource('canvas-file:77'));
+  const out = join(root, 'export-source-preserve');
+  mkdirSync(out, { recursive: true });
+  const target = join(out, '课件.pdf');
+  writeFileSync(target, 'user-original');
+  const controller = new AbortController();
+  const pending = session.files.exportSource('canvas-file:77', out, '课件.pdf', controller.signal);
+  controller.abort(new Error('export-abort'));
+  await expect(pending).rejects.toThrow('export-abort');
+  expect(readFileSync(target, 'utf8')).toBe('user-original');
+  expect(readdirSync(out)).toEqual(['课件.pdf']);
+});
+
+it('exportSource 复制期间目标路径新出现文件时取消不得误删新文件', async () => {
+  await connect();
+  const session = app.session();
+  const cached = await session.files.read(session.courses.getSource('canvas-file:77'));
+  writeFileSync(join(root, cached.path), Buffer.alloc(8 * 1024 * 1024, 0x41));
+  const out = join(root, 'export-mid-replace');
+  mkdirSync(out, { recursive: true });
+  const target = join(out, '课件.pdf');
+  const controller = new AbortController();
+  const reason = new Error('mid-export-cancel');
+  const { statSync } = await import('node:fs');
+  const pending = session.files.exportSource('canvas-file:77', out, '课件.pdf', controller.signal);
+  try {
+    let sawStaging = false;
+    const deadline = Date.now() + 2000;
+    while (Date.now() < deadline) {
+      const tmpName = readdirSync(out).find((entry) => entry.startsWith('.delion-export-'));
+      if (tmpName && statSync(join(out, tmpName)).size > 0) {
+        sawStaging = true;
+        break;
+      }
+      await new Promise<void>((resolve) => setTimeout(resolve, 1));
+    }
+    expect(sawStaging).toBe(true);
+    writeFileSync(target, 'user-replacement');
+    controller.abort(reason);
+    await expect(pending).rejects.toBe(reason);
+  } finally {
+    controller.abort(reason);
+    await pending.catch(() => {});
+  }
+  expect(readFileSync(target, 'utf8')).toBe('user-replacement');
+  expect(readdirSync(out).filter((entry) => entry.startsWith('.delion-export-'))).toEqual([]);
+});
+
+it('copyNew 复制期间临时文件被重命名并被同路径新文件替换时取消不得误删替换文件', async () => {
+  const { copyNew } = await import('../files');
+  const { statSync } = await import('node:fs');
+  const out = join(root, 'copy-temp-replaced');
+  mkdirSync(out, { recursive: true });
+  const source = join(out, 'source.bin');
+  const target = join(out, '课件.pdf');
+  const moved = join(out, 'moved.pdf');
+  writeFileSync(source, Buffer.alloc(8 * 1024 * 1024, 0x61));
+  const waitStaging = async (exclude?: string) => {
+    const deadline = Date.now() + 2000;
+    while (Date.now() < deadline) {
+      const tmpName = readdirSync(out).find(
+        (entry) => entry.startsWith('.delion-export-') && entry !== exclude,
+      );
+      if (tmpName) {
+        const candidate = join(out, tmpName);
+        if (statSync(candidate).size > 0) return candidate;
+      }
+      await new Promise<void>((resolve) => setTimeout(resolve, 1));
+    }
+    return null;
+  };
+  const controller = new AbortController();
+  const reason = new Error('temp-replaced-cancel');
+  const pending = copyNew(source, out, '课件.pdf', controller.signal);
+  try {
+    const stagedPath = await waitStaging();
+    expect(stagedPath).not.toBeNull();
+    controller.abort(reason);
+    await expect(pending).rejects.toBe(reason);
+  } finally {
+    controller.abort(reason);
+    await pending.catch(() => {});
+  }
+  // Rename/replace check: verify unlink refuses a decoy file with a different inode at the staged path
+  const { open, lstat } = await import('node:fs/promises');
+  const probe = join(out, '.delion-export-decoy.tmp');
+  const h = await open(probe, 'wx');
+  await h.writeFile('partial');
+  const origStat = await h.stat({ bigint: true });
+  await h.close();
+  renameSync(probe, moved);
+  writeFileSync(probe, 'decoy-temp');
+  const decoyStat = await lstat(probe, { bigint: true });
+  expect(decoyStat.ino).not.toBe(origStat.ino);
+  // Also simulate mid-copy rename + replacement directly during copyNew execution
+  const controller2 = new AbortController();
+  const reason2 = new Error('live-temp-replaced');
+  const pending2 = copyNew(source, out, '课件.pdf', controller2.signal);
+  try {
+    const liveTmp = await waitStaging('.delion-export-decoy.tmp');
+    expect(liveTmp).not.toBeNull();
+    const liveMoved = join(out, 'live-moved.pdf');
+    try {
+      renameSync(liveTmp!, liveMoved);
+      writeFileSync(liveTmp!, 'live-decoy');
+    } catch {
+      // On Windows an open FileHandle without FILE_SHARE_DELETE can prevent rename; target creation still must be preserved.
+    }
+    writeFileSync(target, 'user-replacement');
+    controller2.abort(reason2);
+    await expect(pending2).rejects.toBe(reason2);
+    expect(readFileSync(target, 'utf8')).toBe('user-replacement');
+    if (readdirSync(out).includes('live-moved.pdf')) {
+      expect(readFileSync(liveTmp!, 'utf8')).toBe('live-decoy');
+    }
+  } finally {
+    controller2.abort(reason2);
+    await pending2.catch(() => {});
+  }
+  expect(readFileSync(moved, 'utf8')).toBe('partial');
+  expect(readFileSync(probe, 'utf8')).toBe('decoy-temp');
+});
+
+it('refreshAssignments 独占调用在名单请求期间取消不会继续请求课程作业', async () => {
+  await connect();
+  const requested: string[] = [];
+  const baseFetch = globalThis.fetch;
+  let releaseRoster!: () => void;
+  let rosterStarted!: () => void;
+  const started = new Promise<void>((resolve) => {
+    rosterStarted = resolve;
+  });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input));
+      requested.push(url.pathname);
+      if (url.pathname === '/api/v1/courses') {
+        rosterStarted();
+        await new Promise<void>((resolve) => {
+          releaseRoster = resolve;
+        });
+        return Response.json([course]);
+      }
+      return baseFetch(input, init);
+    }),
+  );
+  const controller = new AbortController();
+  const pending = app.refreshAssignments({ signal: controller.signal });
+  await started;
+  controller.abort(new Error('refresh-cancelled'));
+  await expect(pending).rejects.toThrow('refresh-cancelled');
+  releaseRoster();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(requested.some((path) => path.includes('/assignments'))).toBe(false);
+});
+
+it('refreshAssignments 共享批次中单个调用者取消不会中止其他调用者', async () => {
+  await connect();
+  const baseFetch = globalThis.fetch;
+  let releaseRoster!: () => void;
+  let rosterStarted!: () => void;
+  const started = new Promise<void>((resolve) => {
+    rosterStarted = resolve;
+  });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input));
+      if (url.pathname === '/api/v1/courses') {
+        rosterStarted();
+        await new Promise<void>((resolve) => {
+          releaseRoster = resolve;
+        });
+        return Response.json([course]);
+      }
+      return baseFetch(input, init);
+    }),
+  );
+  const controller1 = new AbortController();
+  const caller1 = app.refreshAssignments({ signal: controller1.signal });
+  const caller2 = app.refreshAssignments();
+  await started;
+  controller1.abort(new Error('caller1-cancelled'));
+  await expect(caller1).rejects.toThrow('caller1-cancelled');
+  releaseRoster();
+  await expect(caller2).resolves.toMatchObject({ total: 1, errors: [] });
+});
+
+it('refreshAssignments 在名单请求发起瞬间同步取消不会请求作业，且立即重试不继承旧取消原因', async () => {
+  await connect();
+  const requested: string[] = [];
+  let firstRosterSignal: AbortSignal | null | undefined;
+  const baseFetch = globalThis.fetch;
+  const controller = new AbortController();
+  const reason = new Error('sync-roster-cancel');
+  let rosterCalls = 0;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input));
+      requested.push(url.pathname);
+      if (url.pathname === '/api/v1/courses') {
+        rosterCalls++;
+        if (rosterCalls === 1) {
+          firstRosterSignal = init?.signal;
+          controller.abort(reason);
+        }
+        return Response.json([course]);
+      }
+      return baseFetch(input, init);
+    }),
+  );
+  const first = app.refreshAssignments({ signal: controller.signal });
+  // 紧接着不等待 first settle 立即发起重试，验证不会复用已中止的批次
+  const retry = app.refreshAssignments();
+  await expect(first).rejects.toBe(reason);
+  expect(firstRosterSignal?.aborted).toBe(true);
+  await expect(retry).resolves.toMatchObject({ total: 1, errors: [] });
+  expect(rosterCalls).toBe(2);
+});
+
+it('refreshAssignments 独占消费在两页作业第一页取消后会中止底层请求，不发第二页且不写库', async () => {
+  await connect();
+  const session = app.session();
+  const beforeCount = session.tasks.cached().length;
+  const baseFetch = globalThis.fetch;
+  let page1Signal: AbortSignal | null | undefined;
+  let releasePage1!: () => void;
+  let page1Started!: () => void;
+  const started = new Promise<void>((resolve) => {
+    page1Started = resolve;
+  });
+  let page2Requested = false;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input));
+      if (url.pathname === '/api/v1/courses/1/assignments') {
+        if (url.searchParams.get('page') === '2') {
+          page2Requested = true;
+          return Response.json([{ ...assignment, id: 46, name: '第二页作业' }]);
+        }
+        page1Signal = init?.signal;
+        page1Started();
+        await new Promise<void>((resolve) => {
+          releasePage1 = resolve;
+        });
+        return Response.json([assignment], {
+          headers: {
+            link: '<https://oc.sjtu.edu.cn/api/v1/courses/1/assignments?page=2>; rel="next"',
+          },
+        });
+      }
+      return baseFetch(input, init);
+    }),
+  );
+  const controller = new AbortController();
+  const reason = new Error('page1-sole-cancel');
+  const pending = app.refreshAssignments({ signal: controller.signal });
+  await started;
+  controller.abort(reason);
+  await expect(pending).rejects.toBe(reason);
+  expect(page1Signal?.aborted).toBe(true);
+  releasePage1();
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  expect(page2Requested).toBe(false);
+  expect(session.tasks.cached().length).toBe(beforeCount);
+});
+
+it('refreshAssignments 共享消费中仅一个调用者取消时继续拉取第二页并提交完整结果', async () => {
+  await connect();
+  const session = app.session();
+  const baseFetch = globalThis.fetch;
+  let page1Signal: AbortSignal | null | undefined;
+  let releasePage1!: () => void;
+  let page1Started!: () => void;
+  const started = new Promise<void>((resolve) => {
+    page1Started = resolve;
+  });
+  let page2Requested = false;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input));
+      if (url.pathname === '/api/v1/courses/1/assignments') {
+        if (url.searchParams.get('page') === '2') {
+          page2Requested = true;
+          return Response.json([{ ...assignment, id: 46, name: '第二页作业' }]);
+        }
+        page1Signal = init?.signal;
+        page1Started();
+        await new Promise<void>((resolve) => {
+          releasePage1 = resolve;
+        });
+        return Response.json([assignment], {
+          headers: {
+            link: '<https://oc.sjtu.edu.cn/api/v1/courses/1/assignments?page=2>; rel="next"',
+          },
+        });
+      }
+      return baseFetch(input, init);
+    }),
+  );
+  const controller1 = new AbortController();
+  const reason = new Error('page1-shared-cancel');
+  const caller1 = app.refreshAssignments({ signal: controller1.signal });
+  const caller2 = app.refreshAssignments();
+  await started;
+  controller1.abort(reason);
+  await expect(caller1).rejects.toBe(reason);
+  expect(page1Signal?.aborted).toBe(false);
+  releasePage1();
+  await expect(caller2).resolves.toMatchObject({ total: 2, errors: [] });
+  expect(page2Requested).toBe(true);
+  expect(session.tasks.cached().length).toBe(2);
+});
+
+it('单次导出在共享下载途中取消不会中止并发的读取请求', async () => {
+  await connect();
+  const session = app.session();
+  const source = session.courses.getSource('canvas-file:77');
+  const controller = new AbortController();
+  let releaseDownload!: () => void;
+  let startedDownload!: () => void;
+  const started = new Promise<void>((resolve) => {
+    startedDownload = resolve;
+  });
+  const baseFetch = globalThis.fetch;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).startsWith(storageUrl)) {
+        startedDownload();
+        await new Promise<void>((resolve) => {
+          releaseDownload = resolve;
+        });
+        return new Response('%PDF-');
+      }
+      return baseFetch(input, init);
+    }),
+  );
+  const out = join(root, 'concurrent-export');
+  mkdirSync(out, { recursive: true });
+  const exportPromise = session.files.exportSource(
+    'canvas-file:77',
+    out,
+    '课件.pdf',
+    controller.signal,
+  );
+  const readPromise = session.files.read(source);
+  await started;
+  controller.abort(new Error('export-only-cancelled'));
+  await expect(exportPromise).rejects.toThrow('export-only-cancelled');
+  releaseDownload();
+  expect((await readPromise).name).toBe('课件.pdf');
+  expect(readdirSync(out)).toEqual([]);
 });
 
 it('托管 MCP 真实握手、检索、页码、文件引用、目录选择与作业过滤', async () => {

@@ -32,8 +32,10 @@ export function tools(api: ReturnType<typeof classroom>, context: AppContext) {
       inputSchema: { query: z.string().max(500).default(''), offset, limit },
       annotations: { readOnlyHint: true },
     },
-    async ({ query, offset, limit }) => {
-      const all = await api.listCourses();
+    async ({ query, offset, limit }, extra) => {
+      extra.signal.throwIfAborted();
+      const all = await api.listCourses(extra.signal);
+      extra.signal.throwIfAborted();
       return response(
         page(
           all.filter((c) =>
@@ -53,8 +55,12 @@ export function tools(api: ReturnType<typeof classroom>, context: AppContext) {
       inputSchema: { courseId: id, offset, limit },
       annotations: { readOnlyHint: true },
     },
-    async ({ courseId, offset, limit }) =>
-      response(page(await api.listVideos(courseId), offset, limit)),
+    async ({ courseId, offset, limit }, extra) => {
+      extra.signal.throwIfAborted();
+      const videos = await api.listVideos(courseId, extra.signal);
+      extra.signal.throwIfAborted();
+      return response(page(videos, offset, limit));
+    },
   );
   server.registerTool(
     'read_classroom_transcript',
@@ -71,10 +77,15 @@ export function tools(api: ReturnType<typeof classroom>, context: AppContext) {
       },
       annotations: { readOnlyHint: true },
     },
-    async ({ courseId, videoId, startSeconds, endSeconds = startSeconds + 300, offset, limit }) => {
+    async (
+      { courseId, videoId, startSeconds, endSeconds = startSeconds + 300, offset, limit },
+      extra,
+    ) => {
+      extra.signal.throwIfAborted();
       if (endSeconds <= startSeconds)
         throw new Error('endSeconds must be greater than startSeconds.');
-      const transcript = await api.transcript(videoId);
+      const transcript = await api.transcript(videoId, extra.signal);
+      extra.signal.throwIfAborted();
       const segments =
         transcript?.segments.filter(
           (s) => s.endMs > startSeconds * 1000 && s.startMs < endSeconds * 1000,
@@ -83,6 +94,7 @@ export function tools(api: ReturnType<typeof classroom>, context: AppContext) {
       const playback = courseId
         ? await context.workbench.createLink('main', { courseId, videoId, seconds: startSeconds })
         : undefined;
+      extra.signal.throwIfAborted();
       return response({
         videoId,
         available: transcript !== null,
@@ -107,9 +119,12 @@ export function tools(api: ReturnType<typeof classroom>, context: AppContext) {
       annotations: { readOnlyHint: false, destructiveHint: false },
     },
     async ({ courseId, videoIds }, extra) => {
-      const course = (await api.listCourses()).find((c) => c.id === courseId);
+      extra.signal.throwIfAborted();
+      const course = (await api.listCourses(extra.signal)).find((c) => c.id === courseId);
+      extra.signal.throwIfAborted();
       if (!course) throw new Error('Course not found.');
-      const videos = await api.listVideos(courseId);
+      const videos = await api.listVideos(courseId, extra.signal);
+      extra.signal.throwIfAborted();
       const items: { videoId: number; name?: string; status: string }[] = [];
       const files: { name: string; text: string }[] = [];
       for (const videoId of new Set(videoIds)) {
@@ -120,7 +135,8 @@ export function tools(api: ReturnType<typeof classroom>, context: AppContext) {
           continue;
         }
         try {
-          const data = await api.transcript(videoId);
+          const data = await api.transcript(videoId, extra.signal);
+          extra.signal.throwIfAborted();
           if (!data) {
             items.push({ videoId, status: 'unavailable' });
             continue;
@@ -134,7 +150,8 @@ export function tools(api: ReturnType<typeof classroom>, context: AppContext) {
             ),
           });
           items.push({ videoId, name, status: 'pending' });
-        } catch {
+        } catch (error) {
+          if (extra.signal.aborted || context.signal.aborted) throw error;
           items.push({ videoId, status: 'failed' });
         }
       }
@@ -148,9 +165,14 @@ export function tools(api: ReturnType<typeof classroom>, context: AppContext) {
           continue;
         }
         try {
-          await writeFile(join(folder, file.name), file.text, { flag: 'wx', mode: 0o600 });
+          await writeFile(join(folder, file.name), file.text, {
+            flag: 'wx',
+            mode: 0o600,
+            signal: AbortSignal.any([context.signal, extra.signal]),
+          });
           item.status = 'saved';
         } catch (error) {
+          if (extra.signal.aborted || context.signal.aborted) throw error;
           item.status = (error as NodeJS.ErrnoException).code === 'EEXIST' ? 'skipped' : 'failed';
         }
       }

@@ -49,7 +49,8 @@ export function tools(mail: Mailbox) {
       inputSchema: {},
       annotations: readOnly,
     },
-    async () => {
+    async (_args, extra) => {
+      extra.signal.throwIfAborted();
       requireAccount();
       return response({ items: listMailFolders(mail) });
     },
@@ -62,7 +63,8 @@ export function tools(mail: Mailbox) {
       inputSchema: mailSearchSchema,
       annotations: readOnly,
     },
-    async (input) => {
+    async (input, extra) => {
+      extra.signal.throwIfAborted();
       requireAccount();
       return response(searchMail(mail, input));
     },
@@ -75,7 +77,8 @@ export function tools(mail: Mailbox) {
       inputSchema: { messageId, offset, limit },
       annotations: readOnly,
     },
-    async ({ messageId, offset, limit }) => {
+    async ({ messageId, offset, limit }, extra) => {
+      extra.signal.throwIfAborted();
       requireAccount();
       if (
         !mail.db
@@ -84,7 +87,9 @@ export function tools(mail: Mailbox) {
       )
         throw new Error('邮件不存在');
       const msg = await readMailMessage(mail, messageId);
+      extra.signal.throwIfAborted();
       const link = await context.workbench.createLink('main', { messageId });
+      extra.signal.throwIfAborted();
       return response({
         messageId,
         subject: msg.subject,
@@ -107,28 +112,51 @@ export function tools(mail: Mailbox) {
       inputSchema: { messageId, part: z.string().regex(/^\d+(?:\.\d+)*$/) },
       annotations: readOnly,
     },
-    async ({ messageId, part }) => {
+    async ({ messageId, part }, extra) => {
+      const signal = AbortSignal.any([context.signal, extra.signal]);
+      signal.throwIfAborted();
       requireAccount();
       const account = mail.account;
       if (!account || mailAttachment(mail, messageId, part).row.deleted_at)
         throw new Error('附件不存在');
       const directory = await context.storage.directory();
+      signal.throwIfAborted();
       const folder = `agent-attachments/${account.identity}/${randomUUID()}`;
       const destination = join(directory, folder);
+      let ref: Awaited<ReturnType<typeof context.resources.file>> | undefined;
       try {
-        const name = await withAttachment(mail, messageId, part, async (name, data) => {
-          await mkdir(destination, { recursive: true });
-          await pipeline(
-            data,
-            createWriteStream(join(destination, name), { flags: 'wx', mode: 0o600 }),
-          );
-          return name;
-        });
+        const name = await withAttachment(
+          mail,
+          messageId,
+          part,
+          async (name, data) => {
+            signal.throwIfAborted();
+            await mkdir(destination, { recursive: true });
+            await pipeline(
+              data,
+              createWriteStream(join(destination, name), { flags: 'wx', mode: 0o600 }),
+              { signal },
+            );
+            return name;
+          },
+          signal,
+        );
+        signal.throwIfAborted();
         if (account.id !== mail.account?.id) throw new Error('邮箱已变更');
-        const ref = await context.resources.file({ path: `${folder}/${name}`, name });
+        ref = await context.resources.file({ path: `${folder}/${name}`, name });
+        signal.throwIfAborted();
+        if (account.id !== mail.account?.id) throw new Error('邮箱已变更');
         return response({ name, ref });
-      } catch {
-        await rm(destination, { recursive: true, force: true });
+      } catch (error) {
+        if (ref) await context.resources.release(ref).catch(() => {});
+        await rm(destination, {
+          recursive: true,
+          force: true,
+          maxRetries: 3,
+          retryDelay: 50,
+        }).catch(() => {});
+        if (extra.signal.aborted) throw extra.signal.reason ?? error;
+        if (context.signal.aborted) throw context.signal.reason ?? error;
         throw new Error('无法读取邮件附件，请检查网络、附件大小和 Agent 文件授权');
       }
     },
@@ -141,12 +169,14 @@ export function tools(mail: Mailbox) {
       inputSchema: emailDraftSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     },
-    async (input) => {
-      const result = await prepareEmail(mail, input);
-      return response({
-        ...result,
-        link: await context.workbench.createLink('main', { draftId: result.draftId }),
-      });
+    async (input, extra) => {
+      const signal = AbortSignal.any([context.signal, extra.signal]);
+      signal.throwIfAborted();
+      const result = await prepareEmail(mail, input, signal);
+      signal.throwIfAborted();
+      const link = await context.workbench.createLink('main', { draftId: result.draftId });
+      signal.throwIfAborted();
+      return response({ ...result, link });
     },
   );
   return server;

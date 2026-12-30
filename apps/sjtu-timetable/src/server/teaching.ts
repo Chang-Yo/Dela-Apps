@@ -19,12 +19,17 @@ export async function campusPost(
   params: Record<string, string>,
   referer: string,
   interactive: boolean,
+  requestSignal?: AbortSignal,
 ): Promise<unknown> {
+  const signal = requestSignal ? AbortSignal.any([context.signal, requestSignal]) : context.signal;
+  signal.throwIfAborted();
   const connection = 'sjtu.campus/' + site + '.read';
   if (!(await context.permissions.query('connections:' + connection))) {
+    signal.throwIfAborted();
     if (!interactive || !(await context.connections.request(connection)))
       throw new Error('请在应用管理中授权课表使用校园登录');
   }
+  signal.throwIfAborted();
   const response = await context.connections.call<{ status: number; body: string }>(connection, {
     url,
     method: 'POST',
@@ -36,6 +41,7 @@ export async function campusPost(
     },
     body: new URLSearchParams(params).toString(),
   });
+  signal.throwIfAborted();
   if ([401, 403, 901].includes(response.status)) throw new Error('请在课表页面重新登录校园账号');
   if (response.status !== 200) throw new Error('教务接口请求失败，HTTP ' + response.status);
   try {
@@ -50,6 +56,7 @@ export function requestSchedule(
   semester: string,
   interactive: boolean,
   week?: number,
+  signal?: AbortSignal,
 ) {
   const term = semesterParams(semester);
   if (week !== undefined)
@@ -60,6 +67,7 @@ export function requestSchedule(
       { ...term, zs: String(week), kblx: '1', doType: 'app', xh: '' },
       CAMPUS_ORIGIN + '/kbcx/xskbcxZccx_cxXskbcxIndex.html?gnmkdm=N2154',
       interactive,
+      signal,
     );
   return campusPost(
     context,
@@ -68,6 +76,7 @@ export function requestSchedule(
     { ...term, kzlx: 'ck', xsdm: '' },
     CAMPUS_ORIGIN + '/kbcx/xskbcx_cxXsgrkbIndex.html?gnmkdm=N2151',
     interactive,
+    signal,
   );
 }
 const lesson = z.object({
@@ -102,8 +111,14 @@ const schedule = z.object({
     .optional(),
 });
 
-export async function onlineSchedule(context: AppContext, semester: string, week?: number) {
-  const data = schedule.parse(await requestSchedule(context, semester, false, week));
+export async function onlineSchedule(
+  context: AppContext,
+  semester: string,
+  week?: number,
+  signal?: AbortSignal,
+) {
+  const data = schedule.parse(await requestSchedule(context, semester, false, week, signal));
+  signal?.throwIfAborted();
   if (week !== undefined && data.zs !== week)
     throw new Error('教务网未返回指定教学周，请核对学期和周次');
   return {
@@ -157,7 +172,12 @@ const exam = z
     className: row.jxbmc,
   }));
 
-export async function examSchedule(context: AppContext, semester: string, page: number) {
+export async function examSchedule(
+  context: AppContext,
+  semester: string,
+  page: number,
+  signal?: AbortSignal,
+) {
   const url = CAMPUS_ORIGIN + '/kwgl/kscx_cxXsksxxIndex.html?doType=query&gnmkdm=N358105';
   const data = await campusPost(
     context,
@@ -170,6 +190,7 @@ export async function examSchedule(context: AppContext, semester: string, page: 
     },
     url,
     false,
+    signal,
   );
   const result = z
     .object({ totalResult: z.number(), totalPage: z.number(), items: z.array(exam) })

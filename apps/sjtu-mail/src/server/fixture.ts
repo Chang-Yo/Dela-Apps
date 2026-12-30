@@ -1,5 +1,6 @@
-import { fileURLToPath } from 'node:url';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { serverContext } from '@dela-agent/sdk';
 import { onTestFinished, vi } from 'vitest';
 import { Mailbox } from './store';
@@ -15,7 +16,7 @@ export const credential = {
   },
 };
 export function testMail() {
-  const directory = mkdtempSync(fileURLToPath(new URL('./.mock-mail-', import.meta.url)));
+  const directory = mkdtempSync(join(tmpdir(), 'sjtu-mail-'));
   const context = serverContext(
     { name: '邮箱', id: 'sjtu.mail', version: '2.0.0', capabilities: [] },
     async (method) => {
@@ -51,7 +52,7 @@ export function testMail() {
     .run(credential.address, 'identity', '2026-09-13T00:00:00.000Z', new Date().toISOString());
   onTestFinished(() => {
     mail.close();
-    rmSync(directory, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
   });
   return mail;
 }

@@ -192,13 +192,15 @@ export async function canvas(context: AppContext) {
   async function refreshAssignments(options?: {
     courseIds?: number[];
     reportProgress?: boolean;
+    signal?: AbortSignal;
   }): Promise<AssignmentRefreshResult> {
     const session = account.requireSession();
     const { courses, tasks, signal } = session;
     const isPartialRetry = Boolean(options?.courseIds?.length);
     const reportProgress = options?.reportProgress ?? false;
 
-    const execute = async (): Promise<AssignmentRefreshResult> => {
+    const execute = async (runSignal: AbortSignal): Promise<AssignmentRefreshResult> => {
+      runSignal.throwIfAborted();
       const errors: string[] = [];
       const failedCourses: AssignmentCourseFailure[] = [];
       const uncachedFailedCourses: number[] = [];
@@ -213,9 +215,9 @@ export async function canvas(context: AppContext) {
 
       let activeCourses;
       try {
-        activeCourses = await courses.listTodoCanvasCourses();
+        activeCourses = await courses.listTodoCanvasCourses(runSignal);
       } catch (error) {
-        if (signal.aborted) signal.throwIfAborted();
+        if (runSignal.aborted) runSignal.throwIfAborted();
         rosterFailed = true;
         const message = error instanceof Error ? error.message : '活动课程名单获取失败';
         errors.push(`课程名单：${message}`);
@@ -244,6 +246,7 @@ export async function canvas(context: AppContext) {
         };
       }
 
+      runSignal.throwIfAborted();
       // P1-1 防御性去重：即使上层替身或缓存重复返回同 ID 课程，目标课程数、请求数与统计均只计一次
       const uniqueActiveCourses = [
         ...new Map(activeCourses.map((course) => [course.id, course])).values(),
@@ -256,7 +259,7 @@ export async function canvas(context: AppContext) {
       const cacheStatsBefore = tasks.courseCacheStats();
 
       for (const [index, course] of targets.entries()) {
-        signal.throwIfAborted();
+        runSignal.throwIfAborted();
         if (reportProgress) {
           assignmentSyncStatus({
             stage: 'running',
@@ -266,11 +269,12 @@ export async function canvas(context: AppContext) {
           });
         }
         try {
-          const rows = await session.refreshCourseAssignments(course.id, course);
+          const rows = await session.refreshCourseAssignments(course.id, course, runSignal);
+          runSignal.throwIfAborted();
           total += rows.length;
           succeededCourses++;
         } catch (error) {
-          if (signal.aborted) signal.throwIfAborted();
+          if (runSignal.aborted) runSignal.throwIfAborted();
           const reason = error instanceof Error ? error.message : '同步失败';
           const prevStat = cacheStatsBefore.get(course.id);
           const hasCache = prevStat?.hasCache ?? false;
@@ -286,7 +290,7 @@ export async function canvas(context: AppContext) {
         }
       }
 
-      signal.throwIfAborted();
+      runSignal.throwIfAborted();
       const syncedAt = new Date().toISOString();
       const allActiveIds = activeCourses.map((c) => c.id);
       // 仅在全量刷新且全部目标课程零失败时记录该课程集合的全成功时间（验收 B04）
@@ -298,12 +302,14 @@ export async function canvas(context: AppContext) {
       const activeIdSet = new Set(allActiveIds);
       const cachedTotal = tasks.cached().filter((t) => activeIdSet.has(t.courseId)).length;
 
+      runSignal.throwIfAborted();
       // 关键修复（B09 / T2）：作业刷新只发布 state 事件并在目录确有写入时刷新 library，禁止触发 notifications 全量拉取
       await changed(false, {
         notifyLibrary: succeededCourses > 0,
         notifyNotifications: false,
       });
 
+      runSignal.throwIfAborted();
       if (reportProgress) {
         if (failedCourses.length > 0 && succeededCourses === 0) {
           assignmentSyncStatus({
@@ -332,7 +338,8 @@ export async function canvas(context: AppContext) {
     };
 
     // 仅对全量作业刷新合并同会话在途批次，避免与前端手动点击或 MCP 并发重复拉取名单
-    return isPartialRetry ? execute() : session.runBatchRefresh(execute);
+    const runSignal = options?.signal ? AbortSignal.any([signal, options.signal]) : signal;
+    return isPartialRetry ? execute(runSignal) : session.runBatchRefresh(execute, options?.signal);
   }
 
   /** 启动后台作业刷新（供页面 IPC 调用，立即返回进度状态而不阻塞 IPC 通道）。 */

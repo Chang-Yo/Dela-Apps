@@ -53,14 +53,17 @@ function errorCode(message: string) {
   return 'UPSTREAM_ERROR';
 }
 
-async function result(work: () => Promise<Record<string, unknown>>) {
+async function result(work: () => Promise<Record<string, unknown>>, signal: AbortSignal) {
+  signal.throwIfAborted();
   try {
     const data = await work();
+    signal.throwIfAborted();
     return {
       content: [{ type: 'text' as const, text: JSON.stringify(data) }],
       structuredContent: data,
     };
   } catch (error) {
+    if (signal.aborted) throw signal.reason ?? error;
     const message = error instanceof Error ? error.message : '水源请求失败';
     const code = errorCode(message);
     const detail =
@@ -79,7 +82,11 @@ export function tools(api: Shuiyuan, context: AppContext) {
       inputSchema: z.strictObject({}),
       annotations: readOnly,
     },
-    async () => result(async () => ({ connected: (await api.state()).connected })),
+    async (_args, extra) =>
+      result(async () => {
+        extra.signal.throwIfAborted();
+        return { connected: (await api.state()).connected };
+      }, extra.signal),
   );
   server.registerTool(
     'list_shuiyuan_categories',
@@ -89,9 +96,11 @@ export function tools(api: Shuiyuan, context: AppContext) {
       inputSchema: z.strictObject({}),
       annotations: readOnly,
     },
-    async () =>
+    async (_args, extra) =>
       result(async () => {
-        const structure = await api.siteStructure();
+        extra.signal.throwIfAborted();
+        const structure = await api.siteStructure(extra.signal);
+        extra.signal.throwIfAborted();
         return {
           categories: structure.categories.map(({ id, name, slug, parentId, topicCount }) => ({
             id,
@@ -103,7 +112,7 @@ export function tools(api: Shuiyuan, context: AppContext) {
           tags: structure.tags,
           freshness,
         };
-      }),
+      }, extra.signal),
   );
   server.registerTool(
     'list_shuiyuan_topics',
@@ -118,7 +127,8 @@ export function tools(api: Shuiyuan, context: AppContext) {
       }),
       annotations: readOnly,
     },
-    async ({ kind, categoryId, tag, nextCursor }) => {
+    async ({ kind, categoryId, tag, nextCursor }, extra) => {
+      extra.signal.throwIfAborted();
       if ((kind === 'category') !== (categoryId !== undefined))
         throw new Error('Use categoryId exactly when kind=category.');
       if ((kind === 'tag') !== (tag !== undefined))
@@ -126,9 +136,10 @@ export function tools(api: Shuiyuan, context: AppContext) {
       return result(async () => {
         const feed =
           kind === 'category' ? { kind, categoryId } : kind === 'tag' ? { kind, tag } : { kind };
-        const page = await api.topics(feed, nextCursor);
+        const page = await api.topics(feed, nextCursor, extra.signal);
+        extra.signal.throwIfAborted();
         return { items: page.topics.map(slimTopicSummary), nextCursor: page.moreUrl, freshness };
-      });
+      }, extra.signal);
     },
   );
   server.registerTool(
@@ -139,11 +150,13 @@ export function tools(api: Shuiyuan, context: AppContext) {
       inputSchema: z.strictObject({ query: z.string().trim().min(1).max(200), nextCursor }),
       annotations: readOnly,
     },
-    async ({ query, nextCursor }) =>
+    async ({ query, nextCursor }, extra) =>
       result(async () => {
-        const page = await api.topics({ kind: 'search', query }, nextCursor);
+        extra.signal.throwIfAborted();
+        const page = await api.topics({ kind: 'search', query }, nextCursor, extra.signal);
+        extra.signal.throwIfAborted();
         return { items: page.topics.map(slimTopicSummary), nextCursor: page.moreUrl, freshness };
-      }),
+      }, extra.signal),
   );
   server.registerTool(
     'read_shuiyuan_topic',
@@ -153,22 +166,26 @@ export function tools(api: Shuiyuan, context: AppContext) {
       inputSchema: z.strictObject({ topicId: id, postNumber: id.optional() }),
       annotations: readOnly,
     },
-    async ({ topicId, postNumber }) =>
+    async ({ topicId, postNumber }, extra) =>
       result(async () => {
-        const detail = await api.topic(topicId, postNumber);
+        extra.signal.throwIfAborted();
+        const detail = await api.topic(topicId, postNumber, undefined, extra.signal);
+        extra.signal.throwIfAborted();
+        const link = await context.workbench.createLink('main', { topicId, postNumber });
+        extra.signal.throwIfAborted();
         const loaded = new Set(detail.posts.map((post) => post.id));
         const remaining = detail.stream.filter((id) => !loaded.has(id));
         return {
           ...detail,
           url: shuiyuanTopicUrl(topicId) + (postNumber ? '/' + postNumber : ''),
-          link: await context.workbench.createLink('main', { topicId, postNumber }),
+          link,
           posts: detail.posts.map(slimPost),
           continuation: remaining.length
             ? { nextPostIds: remaining.slice(0, 50), remainingCount: remaining.length }
             : null,
           freshness,
         };
-      }),
+      }, extra.signal),
   );
   server.registerTool(
     'read_shuiyuan_posts',
@@ -178,9 +195,11 @@ export function tools(api: Shuiyuan, context: AppContext) {
       inputSchema: z.strictObject({ topicId: id, postIds: z.array(id).min(1).max(50) }),
       annotations: readOnly,
     },
-    async ({ topicId, postIds }) =>
+    async ({ topicId, postIds }, extra) =>
       result(async () => {
-        const posts = await api.posts(topicId, postIds);
+        extra.signal.throwIfAborted();
+        const posts = await api.posts(topicId, postIds, undefined, extra.signal);
+        extra.signal.throwIfAborted();
         const found = new Set(posts.map((post) => post.id));
         const missingPostIds = postIds.filter((id) => !found.has(id));
         return {
@@ -189,7 +208,7 @@ export function tools(api: Shuiyuan, context: AppContext) {
           ...(missingPostIds.length ? { missingPostIds } : {}),
           freshness,
         };
-      }),
+      }, extra.signal),
   );
   server.registerTool(
     'link_shuiyuan_topic',
@@ -203,7 +222,7 @@ export function tools(api: Shuiyuan, context: AppContext) {
       result(async () => {
         const path = await exportTopic(context, api, topicId, { kind: 'folder' }, extra.signal);
         return { topicId, name: path ? basename(path) : null, cancelled: path === null };
-      }),
+      }, extra.signal),
   );
   return server;
 }

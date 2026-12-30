@@ -116,3 +116,56 @@ it('并发读取只请求一次，完成后不跨请求保留文稿', async () =
   await api.transcript(22);
   expect(invoke).toHaveBeenCalledTimes(2);
 });
+
+it('取消进行中的 download_classroom_transcripts 会在拉取录像清单和打开目录前中止', async () => {
+  const { client, invoke } = await connect();
+  let releaseTerms!: (value: { id: number; currentTerm: boolean }[]) => void;
+  let termStarted!: () => void;
+  const started = new Promise<void>((resolve) => {
+    termStarted = resolve;
+  });
+  const baseImpl = invoke.getMockImplementation()!;
+  invoke.mockImplementationOnce((method, arg) => {
+    if (method === 'connections.call' && String(arg.input).includes('/list/termYear')) {
+      return new Promise<{ id: number; currentTerm: boolean }[]>((resolve) => {
+        releaseTerms = resolve;
+        termStarted();
+      });
+    }
+    return baseImpl(method, arg);
+  });
+  const controller = new AbortController();
+  const pending = client.callTool(
+    { name: 'download_classroom_transcripts', arguments: { courseId: 11, videoIds: [22] } },
+    undefined,
+    { signal: controller.signal },
+  );
+  await started;
+  controller.abort(new Error('client-cancelled'));
+  await expect(pending).rejects.toThrow();
+  releaseTerms([{ id: 1, currentTerm: true }]);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  const calledPaths = invoke.mock.calls.map(([, arg]) =>
+    typeof arg?.input === 'string' ? new URL(arg.input).pathname : '',
+  );
+  expect(calledPaths.some((p) => p.endsWith('/subject_vod_list_new'))).toBe(false);
+  expect(invoke).not.toHaveBeenCalledWith('dialogs.openDirectory');
+});
+
+it('取消进行中的 list_classroom_courses 不会继续请求课表或点播接口', async () => {
+  const { api, invoke } = await connect();
+  const controller = new AbortController();
+  const baseImpl = invoke.getMockImplementation()!;
+  invoke.mockImplementationOnce((method, arg) => {
+    if (method === 'connections.call' && String(arg.input).includes('/list/termYear')) {
+      controller.abort(new Error('course-cancel'));
+    }
+    return baseImpl(method, arg);
+  });
+  await expect(api.listCourses(controller.signal)).rejects.toThrow('course-cancel');
+  const calledPaths = invoke.mock.calls.map(([, arg]) =>
+    typeof arg?.input === 'string' ? new URL(arg.input).pathname : '',
+  );
+  expect(calledPaths.some((p) => p.endsWith('/myself/curriculum'))).toBe(false);
+  expect(calledPaths.some((p) => p.includes('/group_subject_vod_list'))).toBe(false);
+});

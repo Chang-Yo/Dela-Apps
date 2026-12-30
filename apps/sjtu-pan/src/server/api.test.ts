@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile, utimes } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { serverContext } from '@dela-agent/sdk';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -103,7 +103,7 @@ import { connectPan } from './api';
 
 let temporary: string;
 beforeEach(async () => {
-  temporary = await mkdtemp(fileURLToPath(new URL('./.mock-api-', import.meta.url)));
+  temporary = await mkdtemp(join(tmpdir(), 'sjtu-pan-api-'));
   vi.stubGlobal('fetch', mockFetch);
   fixture.unsafeRedirect = false;
   fixture.chunks = [];
@@ -114,7 +114,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   vi.unstubAllGlobals();
-  await rm(temporary, { recursive: true, force: true });
+  await rm(temporary, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
 });
 
 it('uploads in bounded chunks and streams the signed download without campus credentials', async () => {

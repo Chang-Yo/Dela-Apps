@@ -57,6 +57,7 @@ const result = (): PanResult => ({
 const remotePath = (path: string) => `Dela/projects/${directory}/files/${path}`;
 
 beforeEach(async () => {
+  // scanLocal() 会拒绝路径中包含 AppData 的目录，而 Windows 上 os.tmpdir() 位于 AppData\Local\Temp。
   root = await mkdtemp(fileURLToPath(new URL('./.mock-pan-', import.meta.url)));
   local = join(root, 'project');
   await mkdir(local);
@@ -117,7 +118,7 @@ beforeEach(async () => {
   };
 });
 afterEach(async () => {
-  await rm(root, { recursive: true, force: true });
+  await rm(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
 });
 
 const time = (age: number) => new Date(1_700_000_000_000 + age * 1000);

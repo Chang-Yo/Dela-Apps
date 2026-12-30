@@ -120,3 +120,76 @@ it('未连接和触发频率限制时向工具调用方报告相应错误', asyn
     content: [{ text: expect.stringContaining('RATE_LIMITED') }],
   });
 });
+
+it('取消进行中的 read_shuiyuan_topic 会中止底层 fetch 信号，不会触发 createLink 或误报 UPSTREAM_ERROR', async () => {
+  const { client, fetch, context } = await connect();
+  let resolveFetch!: (value: Response) => void;
+  let fetchStarted!: () => void;
+  let capturedSignal: AbortSignal | null | undefined;
+  const started = new Promise<void>((resolve) => {
+    fetchStarted = resolve;
+  });
+  fetch.mockImplementationOnce(
+    (_input, init) =>
+      new Promise<Response>((resolve) => {
+        capturedSignal = init?.signal;
+        resolveFetch = resolve;
+        fetchStarted();
+      }),
+  );
+  const controller = new AbortController();
+  const pending = client.callTool(
+    { name: 'read_shuiyuan_topic', arguments: { topicId: 42 } },
+    undefined,
+    { signal: controller.signal },
+  );
+  await started;
+  controller.abort(new Error('client-cancelled'));
+  await expect(pending).rejects.toThrow();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(capturedSignal?.aborted).toBe(true);
+  resolveFetch(
+    Response.json({ id: 42, title: '迟到响应', post_stream: { stream: [], posts: [] } }),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(context.workbench.createLink).not.toHaveBeenCalled();
+});
+
+it('HTTP 502 错误响应体读取期间取消会保留原始取消原因而非返回 502', async () => {
+  const { client, fetch } = await connect();
+  const controller = new AbortController();
+  const reason = new Error('signal-reason');
+  fetch.mockResolvedValueOnce({
+    ok: false,
+    status: 502,
+    headers: new Headers(),
+    json: async () => {
+      controller.abort(reason);
+      throw reason;
+    },
+  } as unknown as Response);
+  await expect(
+    client.callTool({ name: 'read_shuiyuan_topic', arguments: { topicId: 42 } }, undefined, {
+      signal: controller.signal,
+    }),
+  ).rejects.toThrow();
+  await expect(
+    (async () => {
+      const { api } = setup(true);
+      const localController = new AbortController();
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => ({
+          ok: false,
+          status: 502,
+          headers: new Headers(),
+          json: async () => {
+            localController.abort(reason);
+            throw reason;
+          },
+        })),
+      );
+      await api.topic(42, undefined, undefined, localController.signal);
+    })(),
+  ).rejects.toBe(reason);
+});

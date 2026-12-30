@@ -41,7 +41,8 @@ export function tools(api: CanvasBackend, context: AppContext) {
       inputSchema: {},
       annotations: readOnly,
     },
-    async () => {
+    async (_args, extra) => {
+      extra.signal.throwIfAborted();
       const state = api.state();
       return result({
         connected: state.connected,
@@ -62,7 +63,8 @@ export function tools(api: CanvasBackend, context: AppContext) {
       inputSchema: { query, includeArchived: z.boolean().default(false), offset, limit },
       annotations: readOnly,
     },
-    async ({ query, includeArchived, offset, limit }) => {
+    async ({ query, includeArchived, offset, limit }, extra) => {
+      extra.signal.throwIfAborted();
       const state = api.session().courses.getCanvasState();
       const courses = state.courses.filter(
         (c) => (includeArchived || !c.archived) && match([c.name, c.code, c.term].join(' '), query),
@@ -84,7 +86,8 @@ export function tools(api: CanvasBackend, context: AppContext) {
       },
       annotations: readOnly,
     },
-    async ({ query, courseId, kind, offset, limit }) => {
+    async ({ query, courseId, kind, offset, limit }, extra) => {
+      extra.signal.throwIfAborted();
       const state = api.session().courses.getCanvasState();
       const courses = state.courses.filter((c) => (courseId ? c.id === courseId : !c.archived));
       const ids = new Set(courses.map((c) => c.id));
@@ -150,7 +153,8 @@ export function tools(api: CanvasBackend, context: AppContext) {
       inputSchema: { sourceId, offset, length: z.int().min(1).max(32000).default(12000) },
       annotations: readOnly,
     },
-    async ({ sourceId, offset, length }) => {
+    async ({ sourceId, offset, length }, extra) => {
+      extra.signal.throwIfAborted();
       const { courses, files, signal } = api.session();
       const source = courses.getSource(sourceId);
       const params = { courseId: source.courseId, sourceId };
@@ -161,12 +165,21 @@ export function tools(api: CanvasBackend, context: AppContext) {
         link: await context.workbench.createLink('main', params),
       };
       signal.throwIfAborted();
+      extra.signal.throwIfAborted();
       if (source.kind === 'file') {
         const file = await files.read(source);
         signal.throwIfAborted();
-        return result({ ...details, ref: await context.resources.file(file) });
+        extra.signal.throwIfAborted();
+        const ref = await context.resources.file(file);
+        if (signal.aborted || extra.signal.aborted) {
+          await context.resources.release(ref).catch(() => {});
+          if (extra.signal.aborted) throw extra.signal.reason;
+          signal.throwIfAborted();
+        }
+        return result({ ...details, ref });
       }
       const text = markdown(await courses.readCanvasPage(sourceId));
+      extra.signal.throwIfAborted();
       return result({
         ...details,
         text: text.slice(offset, offset + length),
@@ -183,9 +196,11 @@ export function tools(api: CanvasBackend, context: AppContext) {
       inputSchema: {},
       annotations: { destructiveHint: false },
     },
-    async () => {
+    async (_args, extra) => {
+      extra.signal.throwIfAborted();
       const session = api.session();
       const state = await session.courses.syncCanvasCourses();
+      extra.signal.throwIfAborted();
       await api.changed();
       return result({ courses: state.courses.length, syncedAt: state.syncedAt });
     },
@@ -198,8 +213,10 @@ export function tools(api: CanvasBackend, context: AppContext) {
       inputSchema: { courseId: id },
       annotations: { destructiveHint: false },
     },
-    async ({ courseId }) => {
+    async ({ courseId }, extra) => {
+      extra.signal.throwIfAborted();
       const state = await api.session().courses.syncCanvasCourse(courseId);
+      extra.signal.throwIfAborted();
       await api.changed();
       return result({
         course: state.courses.find((c) => c.id === courseId),
@@ -215,7 +232,12 @@ export function tools(api: CanvasBackend, context: AppContext) {
       inputSchema: {},
       annotations: { destructiveHint: false },
     },
-    async () => result({ ...(await api.refreshAssignments()) }),
+    async (_args, extra) => {
+      extra.signal.throwIfAborted();
+      const data = await api.refreshAssignments({ signal: extra.signal });
+      extra.signal.throwIfAborted();
+      return result({ ...data });
+    },
   );
   server.registerTool(
     'query_assignments',
@@ -236,7 +258,11 @@ export function tools(api: CanvasBackend, context: AppContext) {
       },
       annotations: readOnly,
     },
-    async ({ scope, termId, termKey, courseId, startAt, endAt, completed, offset, limit }) => {
+    async (
+      { scope, termId, termKey, courseId, startAt, endAt, completed, offset, limit },
+      extra,
+    ) => {
+      extra.signal.throwIfAborted();
       const queried = api.queryAssignments({
         scope,
         termId,
@@ -259,13 +285,15 @@ export function tools(api: CanvasBackend, context: AppContext) {
       inputSchema: { sourceId, name: z.string().trim().min(1).max(240).optional() },
       annotations: { destructiveHint: false },
     },
-    async ({ sourceId, name }) => {
+    async ({ sourceId, name }, extra) => {
       const session = api.session();
+      const callSignal = AbortSignal.any([session.signal, extra.signal]);
+      callSignal.throwIfAborted();
       session.courses.getSource(sourceId);
       const directory = await context.dialogs.openDirectory();
       if (!directory) return result({ cancelled: true });
-      session.signal.throwIfAborted();
-      const path = await session.files.exportSource(sourceId, directory, name);
+      callSignal.throwIfAborted();
+      const path = await session.files.exportSource(sourceId, directory, name, callSignal);
       return result({ cancelled: false, path });
     },
   );

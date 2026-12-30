@@ -10,14 +10,26 @@ import { inbox, testMail } from './fixture';
 import { openEmailDraft } from './drafts';
 import { downloadAttachment } from './api';
 
+const imapHooks = vi.hoisted(() => ({
+  onDownload: null as null | (() => Promise<Readable>),
+  onLockRelease: null as null | (() => void),
+}));
+
 vi.mock('imapflow', () => ({
   ImapFlow: class {
     on() {}
     async connect() {}
     async getMailboxLock() {
-      return { release() {} };
+      return {
+        release() {
+          imapHooks.onLockRelease?.();
+        },
+      };
     }
     async download() {
+      if (imapHooks.onDownload) {
+        return { content: await imapHooks.onDownload() };
+      }
       return { content: Readable.from([Buffer.from('mock PDF bytes')]) };
     }
     close() {}
@@ -127,5 +139,141 @@ it('附件通过宿主引用交给 Agent，界面另存使用私有临时文件�
     expect((await readdir(directory)).filter((n) => n.endsWith('.tmp'))).toEqual([]);
   } finally {
     await client.close();
+  }
+});
+
+it('取消进行中的 read_mail_message 不会生成工作台链接', async () => {
+  const { mail, client } = await connect();
+  try {
+    inbox(mail);
+    let releaseLink!: (value: string) => void;
+    let linkCalled!: () => void;
+    const started = new Promise<void>((resolve) => {
+      linkCalled = resolve;
+    });
+    mail.context.workbench.createLink = vi.fn(
+      () =>
+        new Promise<string>((resolve) => {
+          releaseLink = resolve;
+          linkCalled();
+        }),
+    );
+    const controller = new AbortController();
+    const pending = client.callTool(
+      { name: 'read_mail_message', arguments: { messageId: 1 } },
+      undefined,
+      { signal: controller.signal },
+    );
+    await started;
+    controller.abort(new Error('client-cancelled'));
+    await expect(pending).rejects.toThrow();
+    releaseLink('dela://late');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(mail.db.prepare('SELECT seen FROM mail_messages').get()?.seen).toBe(0);
+  } finally {
+    await client.close();
+  }
+});
+
+it('get_mail_attachment 在 resources.file 期间取消会释放资源并删除临时附件', async () => {
+  const { mail, client } = await connect();
+  try {
+    inbox(mail);
+    const directory = await mail.context.storage.directory();
+    const controller = new AbortController();
+    const ref = { type: 'app-file' as const, id: 'att-ref', name: 'exam.pdf' };
+    const release = vi.fn(async () => {});
+    mail.context.resources.release = release;
+    mail.context.resources.file = vi.fn(async () => {
+      controller.abort(new Error('att-cancelled'));
+      return ref;
+    });
+    await expect(
+      client.callTool(
+        { name: 'get_mail_attachment', arguments: { messageId: 1, part: '2' } },
+        undefined,
+        { signal: controller.signal },
+      ),
+    ).rejects.toThrow();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(release).toHaveBeenCalledWith(ref);
+    expect(
+      (await readdir(join(directory, 'agent-attachments', 'identity'))).filter((n) => n !== '.'),
+    ).toEqual([]);
+  } finally {
+    await client.close();
+  }
+});
+
+it('prepare_email 在附件下载期间取消不会写入 mail_drafts 或 mail_files，也不发布 draftsChanged', async () => {
+  const { mail, client } = await connect();
+  try {
+    inbox(mail);
+    const publish = vi.spyOn(mail.context, 'publish');
+    const controller = new AbortController();
+    imapHooks.onDownload = async () => {
+      controller.abort(new Error('prepare-cancelled'));
+      return Readable.from([Buffer.from('mock PDF bytes')]);
+    };
+    await expect(
+      client.callTool(
+        {
+          name: 'prepare_email',
+          arguments: {
+            to: ['to@example.com'],
+            subject: '取消草稿',
+            text: '正文',
+            attachments: [{ messageId: 1, part: '2' }],
+          },
+        },
+        undefined,
+        { signal: controller.signal },
+      ),
+    ).rejects.toThrow();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(mail.db.prepare('SELECT COUNT(*) AS count FROM mail_drafts').get()?.count).toBe(0);
+    expect(mail.db.prepare('SELECT COUNT(*) AS count FROM mail_files').get()?.count).toBe(0);
+    expect(publish).not.toHaveBeenCalledWith('draftsChanged');
+  } finally {
+    imapHooks.onDownload = null;
+    await client.close();
+  }
+});
+
+it('prepare_email 在 addFile 插入后、withAttachment 返回前取消会完整回滚 mail_files 且不写草稿', async () => {
+  const { prepareEmail } = await import('./drafts');
+  const mail = testMail();
+  inbox(mail);
+  const publish = vi.spyOn(mail.context, 'publish');
+  const controller = new AbortController();
+  const reason = new Error('after-insert-cancel');
+  let sawInsertedFile = false;
+  imapHooks.onLockRelease = () => {
+    const count = mail.db.prepare('SELECT COUNT(*) AS count FROM mail_files').get()?.count;
+    if (count === 1) {
+      sawInsertedFile = true;
+      controller.abort(reason);
+    }
+  };
+  try {
+    await expect(
+      prepareEmail(
+        mail,
+        {
+          to: ['to@example.com'],
+          subject: '回滚测试',
+          text: '正文',
+          attachments: [{ messageId: 1, part: '2' }],
+        },
+        controller.signal,
+      ),
+    ).rejects.toBe(reason);
+    expect(sawInsertedFile).toBe(true);
+    expect(mail.db.prepare('SELECT COUNT(*) AS count FROM mail_files').get()?.count).toBe(0);
+    expect(mail.db.prepare('SELECT COUNT(*) AS count FROM mail_drafts').get()?.count).toBe(0);
+    expect(publish).not.toHaveBeenCalledWith('draftsChanged');
+  } finally {
+    imapHooks.onLockRelease = null;
   }
 });

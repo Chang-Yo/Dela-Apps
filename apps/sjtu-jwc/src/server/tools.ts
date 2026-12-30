@@ -28,8 +28,10 @@ export function tools(context: AppContext, api: Jwc) {
       }),
       annotations,
     },
-    async ({ query, offset, limit }) => {
-      const matches = filterNotices(await api.list(), query);
+    async ({ query, offset, limit }, extra) => {
+      extra.signal.throwIfAborted();
+      const matches = filterNotices(await api.list(false, extra.signal), query);
+      extra.signal.throwIfAborted();
       const items = matches
         .slice(offset, offset + limit)
         .map(({ id, title, body, createdAt, url }) => ({
@@ -58,8 +60,13 @@ export function tools(context: AppContext, api: Jwc) {
       }),
       annotations,
     },
-    async ({ noticeId, offset, limit }) => {
-      const { id, title, publishedAt, url, html, attachments } = await api.notice(noticeId);
+    async ({ noticeId, offset, limit }, extra) => {
+      extra.signal.throwIfAborted();
+      const { id, title, publishedAt, url, html, attachments } = await api.notice(
+        noticeId,
+        extra.signal,
+      );
+      extra.signal.throwIfAborted();
       const $ = load(html, null, false);
       $('br,p,div,li,h1,h2,h3,h4,tr').after('\n');
       $('td,th').after('\t');
@@ -67,12 +74,14 @@ export function tools(context: AppContext, api: Jwc) {
         .text()
         .replace(/\n\s*\n/g, '\n')
         .trim();
+      const link = await context.workbench.createLink('main', { noticeId });
+      extra.signal.throwIfAborted();
       return response({
         id,
         title,
         publishedAt,
         url,
-        link: await context.workbench.createLink('main', { noticeId }),
+        link,
         attachments: attachments.map((file) => file.name),
         text: text.slice(offset, offset + limit),
         nextOffset: offset + limit < text.length ? offset + limit : null,

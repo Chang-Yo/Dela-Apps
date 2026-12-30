@@ -168,12 +168,15 @@ export async function fetchGraduateTimetable(
   context: AppContext,
   semester: string,
   interactive: boolean,
+  signal?: AbortSignal,
 ) {
+  signal?.throwIfAborted();
   async function graduateRows(
     url: string,
     key: string,
     body: Record<string, string>,
   ): Promise<unknown[]> {
+    signal?.throwIfAborted();
     const payload = await campusPost(
       context,
       'graduate',
@@ -181,7 +184,9 @@ export async function fetchGraduateTimetable(
       body,
       GRADUATE_LOGIN_URL,
       interactive,
+      signal,
     );
+    signal?.throwIfAborted();
     const envelope = envelopeSchema.safeParse(payload);
     if (!envelope.success) throw new Error('研究生课表返回了无法识别的数据（响应结构）');
     if (String(envelope.data.code) !== '0')
@@ -194,6 +199,7 @@ export async function fetchGraduateTimetable(
   const XNXQDM = semesterCode(semester);
   // 先让第一条请求完成登录，避免同一次同步弹出两次登录授权。
   const scheduleRows = await graduateRows(SCHEDULE_URL, 'xspkjgcx', { XNXQDM, XH: '' });
+  signal?.throwIfAborted();
   if (!scheduleRows.length) return { lessons: [], semesterStart: null };
   const courseRows = await graduateRows(COURSES_URL, 'xsjxrwcx', {
     XNXQDM,
