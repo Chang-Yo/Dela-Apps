@@ -32,3 +32,23 @@ it('pauses background requests for the Retry-After of any 429', async () => {
   expect(await settles(next, 29_000)).toBe(false);
   expect(await settles(next, 1_000)).toBe(true);
 });
+
+it('isolates budget instances, resets cleanly, and clamps excessive Retry-After', async () => {
+  const first = budget.createShuiyuanBudget();
+  const second = budget.createShuiyuanBudget();
+  first.noteResponse(new Response(null, { status: 429, headers: { 'retry-after': '99999' } }));
+  expect(await settles(second.waitForBackgroundSlot(), 0)).toBe(true);
+  const blocked = first.waitForBackgroundSlot();
+  expect(await settles(blocked, 9 * 60_000 + 59_000)).toBe(false);
+  expect(await settles(blocked, 1_000)).toBe(true);
+
+  const dateRetry = new Date(Date.now() + 15_000).toUTCString();
+  first.noteResponse(new Response(null, { status: 429, headers: { 'retry-after': dateRetry } }));
+  const byDate = first.waitForBackgroundSlot();
+  expect(await settles(byDate, 14_000)).toBe(false);
+  expect(await settles(byDate, 1_000)).toBe(true);
+
+  first.noteResponse(new Response(null, { status: 429, headers: { 'retry-after': '120' } }));
+  first.reset();
+  expect(await settles(first.waitForBackgroundSlot(), 0)).toBe(true);
+});

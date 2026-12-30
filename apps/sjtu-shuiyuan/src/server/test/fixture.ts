@@ -43,6 +43,7 @@ export function setup(connected = true) {
     id: crypto.randomUUID(),
     url: 'dela-media://test',
   }));
+  context.resources.release = vi.fn(async () => {});
   context.dialogs.openDirectory = vi.fn(async () => null);
   const api = shuiyuan(context);
   const fetch = vi.fn<typeof globalThis.fetch>();

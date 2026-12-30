@@ -6,11 +6,15 @@ import { notifications } from './notice-source';
 import { exportTopic } from './export';
 
 const id = z.int().positive();
+const optionalPageInput = z.union([
+  z.undefined(),
+  z.strictObject({ moreUrl: z.string().max(500).optional() }),
+]);
 
 export function handlers(context: AppContext, api: Shuiyuan) {
-  const read = async (id: string | null) => {
-    await api.markNotificationsRead(id);
-    context.publish('notificationsRead', { id });
+  const read = async (targetId: string | null) => {
+    await api.markNotificationsRead(targetId);
+    context.publish('notificationsRead', { id: targetId });
   };
   return {
     async call(method: string, input: unknown) {
@@ -27,60 +31,80 @@ export function handlers(context: AppContext, api: Shuiyuan) {
           return api.siteStructure();
         case 'topics': {
           const { feed, moreUrl } = z
-            .object({ feed: z.unknown(), moreUrl: z.string().optional() })
+            .strictObject({ feed: z.unknown(), moreUrl: z.string().max(500).optional() })
             .parse(input);
           return api.topics(feed, moreUrl);
         }
         case 'topic': {
           const { id: topicId, postNumber } = z
-            .object({ id, postNumber: id.optional() })
+            .strictObject({ id, postNumber: id.optional() })
             .parse(input);
           return api.topic(topicId, postNumber);
         }
         case 'posts': {
           const { topicId, postIds } = z
-            .object({ topicId: id, postIds: z.array(id).min(1).max(100) })
+            .strictObject({ topicId: id, postIds: z.array(id).min(1).max(100) })
             .parse(input);
           return api.posts(topicId, postIds);
         }
         case 'locatePost':
-          return api.locatePost(input);
-        case 'bookmarks':
-          return api.bookmarks();
-        case 'messages':
-          return api.messages();
+          return api.locatePost(id.parse(input));
+        case 'bookmarks': {
+          const parsed = optionalPageInput.parse(input);
+          return api.bookmarks(parsed?.moreUrl);
+        }
+        case 'messages': {
+          const parsed = optionalPageInput.parse(input);
+          return api.messages(parsed?.moreUrl);
+        }
         case 'notifications':
           return api.notifications();
-        case 'markNotificationsRead':
-          await read(null);
+        case 'markNotificationsRead': {
+          const parsed = z
+            .union([z.undefined(), z.null(), z.strictObject({ id: z.union([id, z.null()]) })])
+            .parse(input);
+          const targetId = parsed && parsed.id !== null ? String(parsed.id) : null;
+          await read(targetId);
           await context.refresh('notifications');
           return;
+        }
         case 'counts':
           return api.counts();
         case 'reply': {
           const { topicId, raw, replyToPostNumber } = z
-            .object({ topicId: id, raw: z.string(), replyToPostNumber: id.optional() })
+            .strictObject({
+              topicId: id,
+              raw: z.string().trim().min(1).max(20000),
+              replyToPostNumber: id.max(100000).optional(),
+            })
             .parse(input);
           return api.reply(topicId, raw, replyToPostNumber);
         }
         case 'upload': {
           const { fileName, base64 } = z
-            .object({ fileName: z.string(), base64: z.string() })
+            .strictObject({
+              fileName: z.string().trim().min(1).max(255),
+              base64: z.string().min(1).max(28_000_000),
+            })
             .parse(input);
           return api.upload(fileName, base64);
         }
         case 'message': {
           const { to, title, raw } = z
-            .object({ to: z.array(z.string()), title: z.string(), raw: z.string() })
+            .strictObject({
+              to: z.array(z.string().trim().min(1).max(60)).min(1).max(10),
+              title: z.string().trim().min(1).max(255),
+              raw: z.string().trim().min(1).max(20000),
+            })
             .parse(input);
           return api.message(to, title, raw);
         }
         case 'setBookmarked': {
-          const { topicId, on } = z.object({ topicId: id, on: z.boolean() }).parse(input);
+          const { topicId, on } = z.strictObject({ topicId: id, on: z.boolean() }).parse(input);
           return api.setBookmarked(topicId, on);
         }
         case 'setLiked': {
-          const { postId, liked } = z.object({ postId: id, liked: z.boolean() }).parse(input);
+          const { postId, liked } = z.strictObject({ postId: id, liked: z.boolean() }).parse(input);
           return api.setLiked(postId, liked);
         }
         case 'projects':

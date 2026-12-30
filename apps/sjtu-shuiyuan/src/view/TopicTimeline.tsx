@@ -151,7 +151,7 @@ export function FloorCapsule({ current, highest, onJump, reply }: TopicTimelineP
   return (
     // 与滚动区里的正文列同宽同内边距；right-2.5 让出滚动区恒留的 10px 滚动条槽，两者才同一中线。
     <div className="pointer-events-none absolute bottom-3 left-0 right-2.5 @min-[62rem]:hidden">
-      <div className="mx-auto flex max-w-2xl justify-end px-5 max-md:px-4">
+      <div className="mx-auto flex max-w-2xl justify-end px-5 @max-[48rem]:px-4">
         <nav
           aria-label="楼层进度"
           className="pointer-events-auto flex items-center gap-0.5 rounded-control bg-surface/95 p-0.5 shadow-card backdrop-blur"

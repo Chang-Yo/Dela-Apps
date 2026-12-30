@@ -33,7 +33,7 @@ function TopicAvatar({ topic }: { topic: ShuiyuanTopicSummary }) {
     return (
       <ShuiyuanImage
         alt=""
-        className="mt-0.5 size-10 shrink-0 rounded-full object-cover max-md:size-8"
+        className="mt-0.5 size-10 shrink-0 rounded-full object-cover @max-[48rem]:size-8"
         loading="lazy"
         referrerPolicy="no-referrer"
         src={url}
@@ -44,7 +44,7 @@ function TopicAvatar({ topic }: { topic: ShuiyuanTopicSummary }) {
   return (
     <span
       aria-hidden="true"
-      className="mt-0.5 grid size-10 shrink-0 place-items-center rounded-full bg-inset text-sm font-medium text-ink-3 max-md:size-8"
+      className="mt-0.5 grid size-10 shrink-0 place-items-center rounded-full bg-inset text-sm font-medium text-ink-3 @max-[48rem]:size-8"
     >
       {initial || '…'}
     </span>
@@ -130,7 +130,15 @@ function TopicRow({
 
 export function TopicFeed({ list }: { list: FeedSelection }) {
   const feed = useFeed(list);
-  const topics = feed.data?.pages.flatMap((page) => page.topics) ?? [];
+  const seenIds = new Set<number>();
+  const topics: ShuiyuanTopicSummary[] = [];
+  for (const page of feed.data?.pages ?? []) {
+    for (const topic of page.topics) {
+      if (seenIds.has(topic.id)) continue;
+      seenIds.add(topic.id);
+      topics.push(topic);
+    }
+  }
   const loading = feed.isFetching;
   const error = feed.error ? errorMessage(feed.error) : null;
   const readMarks = useShuiyuan((state) => state.readMarks);
@@ -144,18 +152,28 @@ export function TopicFeed({ list }: { list: FeedSelection }) {
   useEffect(() => {
     const sentinel = sentinelRef.current;
     if (!sentinel || !hasNextPage || loading || error || reading) return;
+    let inFlight = false;
     const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) void fetchNextPage();
+      if (inFlight || !entries.some((entry) => entry.isIntersecting)) return;
+      inFlight = true;
+      void fetchNextPage().finally(() => {
+        inFlight = false;
+      });
     });
     observer.observe(sentinel);
     return () => observer.disconnect();
   }, [hasNextPage, loading, error, reading, fetchNextPage]);
 
+  const retry = () => {
+    if (topics.length > 0 && feed.isFetchNextPageError) void feed.fetchNextPage();
+    else void feed.refetch();
+  };
+
   return (
     <FeedColumn>
       {topics.map((topic) => (
         <TopicRow
-          key={`${topic.id}-${topic.lastPostedAt ?? ''}`}
+          key={topic.id}
           topic={topic}
           showExcerpt={showExcerpt}
           unread={isTopicUnread(readMarks, topic)}
@@ -186,7 +204,7 @@ export function TopicFeed({ list }: { list: FeedSelection }) {
       ) : null}
       {error ? (
         <Alert
-          action={<InlineButton onClick={() => void feed.refetch()}>重试</InlineButton>}
+          action={<InlineButton onClick={retry}>重试</InlineButton>}
           className="mt-3"
           role="alert"
         >

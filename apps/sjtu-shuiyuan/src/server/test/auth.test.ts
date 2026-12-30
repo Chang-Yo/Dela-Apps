@@ -78,4 +78,103 @@ describe('单个水源授权', () => {
     await expect(api.counts()).rejects.toThrow('尚未绑定');
     expect((await api.state()).connected).toBe(false);
   });
+
+  it('撤销返回 HTTP 401 时仍释放响应体并允许解绑', async () => {
+    const { api, fetch, secrets, context } = setup();
+    const cancel = vi.fn(async () => {});
+    const body = new ReadableStream({
+      cancel,
+    });
+    fetch.mockResolvedValueOnce(new Response(body, { status: 401 }));
+    expect(await api.unbind()).toBe(true);
+    expect(secrets.size).toBe(0);
+    expect(context.refresh).toHaveBeenCalledOnce();
+    expect(cancel).toHaveBeenCalled();
+  });
+
+  it('本地凭据损坏时不阻塞 state、account、notifications.pull、startAuth 与 unbind', async () => {
+    const { context, api, secrets, provide, fetch } = setup(false);
+    secrets.set('shuiyuan-key', '{corrupted-json');
+    expect(await api.state()).toEqual({
+      connected: false,
+      username: null,
+      boundAt: null,
+      corrupted: true,
+    });
+    expect(await provide.account()).toBeNull();
+    expect(await provide['notifications.pull']()).toEqual([]);
+    await expect(api.counts()).rejects.toThrow('损坏');
+    await api.startAuth();
+    expect(context.workbench.openExternal).toHaveBeenCalledOnce();
+    expect(await api.unbind()).toBe(true);
+    expect(secrets.size).toBe(0);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('dispose 会中止在途请求并释放已追踪的媒体句柄', async () => {
+    const { api, context, fetch } = setup();
+    const cdn = 'https://shuiyuan.s3.jcloud.sjtu.edu.cn/original/a.mp4';
+    fetch.mockResolvedValueOnce(
+      new Response('video', { headers: { 'content-type': 'video/mp4' } }),
+    );
+    expect(await api.media(cdn)).toBe('dela-media://test');
+    let observedSignal: AbortSignal | undefined;
+    let markStarted!: () => void;
+    const fetchStarted = new Promise<void>((resolve) => {
+      markStarted = resolve;
+    });
+    fetch.mockImplementationOnce(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          observedSignal = init?.signal as AbortSignal;
+          markStarted();
+          observedSignal.addEventListener('abort', () => reject(observedSignal!.reason), {
+            once: true,
+          });
+        }),
+    );
+    const pending = api.counts();
+    await fetchStarted;
+    await api.dispose();
+    await expect(pending).rejects.toThrow();
+    expect(observedSignal?.aborted).toBe(true);
+    expect(context.resources.release).toHaveBeenCalledOnce();
+  });
+
+  it('401 与 403 请求错误如实报告实际状态码', async () => {
+    const { api, fetch } = setup();
+    fetch.mockResolvedValueOnce(new Response('unauthorized', { status: 401 }));
+    await expect(api.counts()).rejects.toThrow('HTTP 401');
+    fetch.mockResolvedValueOnce(new Response('forbidden', { status: 403 }));
+    await expect(api.counts()).rejects.toThrow('HTTP 403');
+  });
+
+  it('dispose 后即便在途 unbind 完成也不会恢复 session.signal', async () => {
+    const { api, context, fetch } = setup();
+    let resolveDelete!: () => void;
+    vi.mocked(context.secrets.delete).mockImplementationOnce(
+      () => new Promise<void>((resolve) => (resolveDelete = resolve)),
+    );
+    fetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const unbinding = api.unbind();
+    await vi.waitFor(() => expect(context.secrets.delete).toHaveBeenCalledOnce());
+    await api.dispose();
+    expect(api.signal.aborted).toBe(true);
+    resolveDelete();
+    await unbinding;
+    expect(api.signal.aborted).toBe(true);
+  });
+
+  it('revoke 返回 401 且响应流 cancel 失败时仍清除本地凭据并通知账号变更', async () => {
+    const { api, context, fetch, secrets } = setup();
+    const brokenStream = new ReadableStream({
+      cancel() {
+        return Promise.reject(new Error('reset'));
+      },
+    });
+    fetch.mockResolvedValueOnce(new Response(brokenStream, { status: 401 }));
+    await expect(api.unbind()).resolves.toBe(true);
+    expect(secrets.size).toBe(0);
+    expect(context.refresh).toHaveBeenCalledOnce();
+  });
 });

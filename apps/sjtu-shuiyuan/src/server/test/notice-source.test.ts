@@ -63,6 +63,19 @@ it('在水源页面主动标记已读后通知宿主刷新', async () => {
   expect(context.refresh).toHaveBeenCalledWith('notifications');
 });
 
+it('支持按单条通知编号标为已读并发布对应事件', async () => {
+  const { fetch, call, context } = setup();
+  fetch.mockResolvedValueOnce(Response.json({ success: true }));
+  await call('markNotificationsRead', { id: 88 });
+  expect(fetch.mock.calls[0]?.[1]).toMatchObject({
+    method: 'PUT',
+    body: JSON.stringify({ id: 88 }),
+  });
+  expect(context.publish).toHaveBeenCalledWith('notificationsRead', { id: '88' });
+  expect(context.refresh).toHaveBeenCalledWith('notifications');
+  await expect(call('markNotificationsRead', {})).rejects.toThrow();
+});
+
 it('未连接时不联网', async () => {
   const { fetch, provide } = setup(false);
   expect(await provide.account()).toBeNull();

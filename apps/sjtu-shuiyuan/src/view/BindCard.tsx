@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { KeyRound, LogIn } from 'lucide-react';
 import { errorMessage } from './bridge';
+import { Alert } from '@kynthos/ui/Alert';
 import { Button } from '@kynthos/ui/Button';
 import { ConnectCard } from '../../../../shared/ConnectCard';
 import { ShuiyuanIcon } from './shuiyuan-icon';
@@ -9,7 +10,7 @@ import { Textarea } from '@kynthos/ui/Textarea';
 import { showToast } from '../../../../shared/feedback';
 import { shuiyuanClient } from './use-shuiyuan';
 
-export function BindCard() {
+export function BindCard({ corrupted = false }: { corrupted?: boolean }) {
   return (
     <div className="flex h-full min-h-0 flex-1 overflow-y-auto p-6">
       <ConnectCard
@@ -18,6 +19,11 @@ export function BindCard() {
         icon={ShuiyuanIcon}
         title="连接水源社区"
       >
+        {corrupted ? (
+          <Alert className="w-full" role="alert">
+            本地水源授权记录已损坏，请重新授权连接。
+          </Alert>
+        ) : null}
         <BindForm />
       </ConnectCard>
     </div>
