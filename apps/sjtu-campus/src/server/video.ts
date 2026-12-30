@@ -158,15 +158,24 @@ export function video(
     return login(url.href, true);
   }
   async function account(force = false) {
-    if (!force && cached && cached.until > Date.now()) return cached.owner;
+    if (force) reset();
+    const snapshot = cached;
+    if (!force && snapshot && snapshot.until > Date.now()) {
+      const stored = await ctx.storage.get('video.owner');
+      if (cached === snapshot && stored === snapshot.owner) return snapshot.owner;
+      if (cached === snapshot) cached = undefined;
+    }
     checking ??= identity()
       .then(remember)
       .catch(async (error: unknown) => {
         if (!(error instanceof LoginRequired)) throw error;
+        reset();
+        await ctx.browser.hasCookies();
         renewed ??= renew().finally(() => {
           renewed = undefined;
         });
-        return renewed.catch(() => {
+        return renewed.catch((renewError: unknown) => {
+          if (renewError instanceof Error && renewError.message.includes('退出')) throw renewError;
           throw loginError();
         });
       })
@@ -178,8 +187,15 @@ export function video(
   async function checked(url: string, owner: string) {
     const value = await request(url).catch(async (error: unknown) => {
       if (!(error instanceof LoginRequired)) throw error;
+      reset();
       if ((await account(true)) !== owner) throw new Error('登录已变化，请重新打开课堂视频');
-      return request(url);
+      return request(url).catch(async (retryError: unknown) => {
+        if (retryError instanceof LoginRequired) {
+          reset();
+          await ctx.browser.hasCookies().catch(() => {});
+        }
+        throw retryError;
+      });
     });
     if ((await account()) !== owner) throw new Error('登录已变化，请重新打开课堂视频');
     return value;
@@ -192,9 +208,16 @@ export function video(
   };
   return {
     reset,
-    async read(input: unknown) {
+    async read(input: unknown, skipAccountCheck = false) {
       if (input === 'login') {
-        await account().catch(() => login(VIDEO_HOME, false));
+        if (skipAccountCheck) {
+          await login(VIDEO_HOME, false);
+          return { ok: true };
+        }
+        await account().catch(async () => {
+          await ctx.browser.hasCookies();
+          return login(VIDEO_HOME, false);
+        });
         return { ok: true };
       }
       const url = resource.parse(input);
